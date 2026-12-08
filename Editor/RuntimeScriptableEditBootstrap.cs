@@ -6,8 +6,6 @@ namespace BaranKoc.RuntimeScriptableEdit
     [InitializeOnLoad]
     public static class RuntimeScriptableEditBootstrap
     {
-        private const string ACTIVE_PROFILE_PREF_KEY = "RuntimeScriptableEdit_ActiveProfilePath";
-
         static RuntimeScriptableEditBootstrap()
         {
             // Fast Enter Play Mode keeps the editor domain alive between play sessions, so the
@@ -32,20 +30,19 @@ namespace BaranKoc.RuntimeScriptableEdit
 
         private static void InitializeScriptableEditSystem()
         {
-            RuntimeScriptableEditProfile profile = GetActiveProfile();
+            RuntimeScriptableEditSession session = RuntimeScriptableEditSession.instance;
 
-            if (profile == null)
+            if (session.openWindowOnPlay)
+            {
+                RuntimeScriptableEditWindow.ShowWindow();
+            }
+
+            if (session.Assets.Count == 0)
             {
                 return;
             }
 
-            if (profile.tunableAssets == null || profile.tunableAssets.Count == 0)
-            {
-                Debug.LogWarning($"[Runtime Scriptable Edit] Profile '{profile.name}' has no tunable assets assigned.");
-                return;
-            }
-
-            RuntimeScriptableEditRegistry.Initialize(profile);
+            RuntimeScriptableEditRegistry.Initialize(session.Assets);
             RuntimeScriptableEditReferenceReplacer.ReplaceAllReferences();
         }
 
@@ -59,29 +56,23 @@ namespace BaranKoc.RuntimeScriptableEdit
             RuntimeScriptableEditRegistry.Clear();
         }
 
+        [System.Obsolete("Profiles are presets since 1.1. Use RuntimeScriptableEditSession.instance.Assets.")]
         public static RuntimeScriptableEditProfile GetActiveProfile()
         {
-            string path = EditorPrefs.GetString(ACTIVE_PROFILE_PREF_KEY, "");
-
-            if (string.IsNullOrEmpty(path))
-                return null;
-
-            return AssetDatabase.LoadAssetAtPath<RuntimeScriptableEditProfile>(path);
+            return null;
         }
 
+        [System.Obsolete("Profiles are presets since 1.1. Use RuntimeScriptableEditSession.instance.LoadPreset(profile, true).")]
         public static void SetActiveProfile(RuntimeScriptableEditProfile profile)
         {
             if (profile == null)
             {
-                EditorPrefs.DeleteKey(ACTIVE_PROFILE_PREF_KEY);
-                Debug.Log("[Runtime Scriptable Edit] Active profile cleared");
+                RuntimeScriptableEditSession.instance.Clear();
+                return;
             }
-            else
-            {
-                string path = AssetDatabase.GetAssetPath(profile);
-                EditorPrefs.SetString(ACTIVE_PROFILE_PREF_KEY, path);
-                Debug.Log($"[Runtime Scriptable Edit] Active profile set to: {profile.name}");
-            }
+
+            RuntimeScriptableEditSession.instance.LoadPreset(profile, replace: true);
+            Debug.Log($"[Runtime Scriptable Edit] Loaded preset '{profile.name}'");
         }
     }
 }

@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEditor;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 
 namespace BaranKoc.RuntimeScriptableEdit
 {
@@ -11,14 +12,53 @@ namespace BaranKoc.RuntimeScriptableEdit
             public ScriptableObject originalAsset;
             public ScriptableObject runtimeCopy;
             public ScriptableObject revertSnapshot;
-            public bool hasUnsavedChanges;
             public bool isPermaSaved;
+
+            // True while the asset on disk holds values Temporary Apply wrote, which only a
+            // Revert puts back. Lets Revert skip the disk write for an untouched asset, so
+            // leaving Play Mode does not re-save (and check out) every tuned asset.
+            private bool originalHasTemporaryValues;
+
+            private string snapshotJson;
+            private string runtimeJson;
+            private bool isModified;
+
+            /// <summary>
+            /// Whether the runtime copy differs from the revert point. Cached; call
+            /// <see cref="RefreshModified"/> after editing the runtime copy.
+            /// </summary>
+            public bool IsModified => isModified;
 
             public ScriptableEditEntry(ScriptableObject original)
             {
                 originalAsset = original;
                 CreateRuntimeCopy();
                 CreateRevertSnapshot();
+                RefreshModified();
+            }
+
+            public void RefreshModified()
+            {
+                if (runtimeCopy == null || revertSnapshot == null)
+                {
+                    isModified = false;
+                    return;
+                }
+
+                if (snapshotJson == null)
+                    snapshotJson = ValuesToJson(revertSnapshot);
+
+                runtimeJson = ValuesToJson(runtimeCopy);
+                isModified = runtimeJson != snapshotJson;
+            }
+
+            // The copies are named "(Runtime)" and "(Snapshot)", so the name is cut out before
+            // comparing. Everything else in the JSON is a serialized value.
+            private static readonly Regex NameField = new Regex(@"""m_Name"":""(?:[^""\\]|\\.)*"",?");
+
+            private static string ValuesToJson(ScriptableObject obj)
+            {
+                return NameField.Replace(EditorJsonUtility.ToJson(obj), "");
             }
 
             private void CreateRuntimeCopy()
@@ -63,9 +103,9 @@ namespace BaranKoc.RuntimeScriptableEdit
                 originalAsset.name = originalName;
                 originalAsset.hideFlags = originalHideFlags;
                 EditorUtility.SetDirty(originalAsset);
-                AssetDatabase.SaveAssets();
+                AssetDatabase.SaveAssetIfDirty(originalAsset);
 
-                hasUnsavedChanges = false;
+                originalHasTemporaryValues = true;
                 isPermaSaved = false;
             }
 
@@ -86,14 +126,16 @@ namespace BaranKoc.RuntimeScriptableEdit
                 originalAsset.name = originalName;
                 originalAsset.hideFlags = originalHideFlags;
                 EditorUtility.SetDirty(originalAsset);
-                AssetDatabase.SaveAssets();
+                AssetDatabase.SaveAssetIfDirty(originalAsset);
 
                 string snapshotName = revertSnapshot.name;
                 EditorUtility.CopySerialized(runtimeCopy, revertSnapshot);
                 revertSnapshot.name = snapshotName;
                 revertSnapshot.hideFlags = HideFlags.DontSave;
+                snapshotJson = null;
+                RefreshModified();
 
-                hasUnsavedChanges = false;
+                originalHasTemporaryValues = false;
                 isPermaSaved = true;
             }
 
@@ -113,7 +155,13 @@ namespace BaranKoc.RuntimeScriptableEdit
                 runtimeCopy.name = runtimeName;
                 runtimeCopy.hideFlags = HideFlags.DontSave;
 
-                Apply();
+                if (originalHasTemporaryValues)
+                {
+                    Apply();
+                    originalHasTemporaryValues = false;
+                }
+
+                RefreshModified();
                 isPermaSaved = false;
             }
 
@@ -148,32 +196,55 @@ namespace BaranKoc.RuntimeScriptableEdit
                 return;
             }
 
+            Initialize(profile.tunableAssets);
+            activeProfile = profile;
+        }
+
+        public static void Initialize(IEnumerable<ScriptableObject> assets)
+        {
             Clear();
 
-            activeProfile = profile;
+            if (assets == null)
+                return;
 
-            // Empty and duplicated rows are a normal authoring state, because the inspector's
-            // "+" button produces both. They are skipped here rather than stripped from the
-            // profile, so the list the user typed is the list they get back.
-            for (int i = 0; i < profile.tunableAssets.Count; i++)
+            // Empty and duplicated rows are skipped rather than reported. The session never
+            // stores them, and a preset's "+" button produces both as a normal authoring state.
+            foreach (var asset in assets)
             {
-                ScriptableObject asset = profile.tunableAssets[i];
-
-                if (asset == null)
-                {
-                    Debug.LogWarning($"[Runtime Scriptable Edit] Profile '{profile.name}' has an empty entry at element {i}. Skipping it.", profile);
-                    continue;
-                }
-
-                if (registry.ContainsKey(asset))
-                {
-                    Debug.LogWarning($"[Runtime Scriptable Edit] Profile '{profile.name}' lists '{asset.name}' more than once. Only the first entry is tunable.", profile);
-                    continue;
-                }
-
-                var entry = new ScriptableEditEntry(asset);
-                registry[asset] = entry;
+                AddEntry(asset);
             }
+        }
+
+        /// <summary>
+        /// Creates a runtime copy for one more asset. Call
+        /// <see cref="RuntimeScriptableEditReferenceReplacer.ReplaceAllReferences"/> afterwards
+        /// to point the scene at it.
+        /// </summary>
+        public static ScriptableEditEntry AddEntry(ScriptableObject asset)
+        {
+            if (asset == null || registry.ContainsKey(asset))
+                return null;
+
+            var entry = new ScriptableEditEntry(asset);
+            registry[asset] = entry;
+            return entry;
+        }
+
+        /// <summary>
+        /// Drops one asset from live tuning, reverting it unless it was Perma Saved. Restore its
+        /// references with <see cref="RuntimeScriptableEditReferenceReplacer.RestoreReferencesFor"/>
+        /// first, for the same reason the exit path restores before clearing.
+        /// </summary>
+        public static void RemoveEntry(ScriptableObject asset)
+        {
+            if (asset == null || !registry.TryGetValue(asset, out var entry))
+                return;
+
+            if (!entry.isPermaSaved)
+                entry.Revert();
+
+            entry.Cleanup();
+            registry.Remove(asset);
         }
 
         public static ScriptableEditEntry GetEntry(ScriptableObject asset)

@@ -24,6 +24,9 @@ namespace BaranKoc.RuntimeScriptableEdit
 
         public static int ReplacementCount => replacementCount;
 
+        /// <summary>Number of fields currently pointing at a runtime copy, across all runs.</summary>
+        public static int PatchedReferenceCount => patchedReferences.Count;
+
         public static void ReplaceAllReferences()
         {
             if (!RuntimeScriptableEditRegistry.IsInitialized)
@@ -52,9 +55,28 @@ namespace BaranKoc.RuntimeScriptableEdit
                 if (so == null) continue;
                 if (AssetDatabase.Contains(so)) continue;
                 if (RuntimeScriptableEditRegistry.IsOriginalAsset(so)) continue;
+                if (IsEditorObject(so)) continue;
 
                 ReplaceReferencesInObject(so);
             }
+        }
+
+        /// <summary>
+        /// Editor windows, inspectors and editor singletons are in-memory ScriptableObjects too,
+        /// but they are tooling, not the game. Patching them would, for example, repoint the
+        /// tuning list itself at the runtime copies.
+        /// </summary>
+        private static bool IsEditorObject(ScriptableObject so)
+        {
+            if (so is EditorWindow || so is Editor) return true;
+
+            for (System.Type type = so.GetType(); type != null; type = type.BaseType)
+            {
+                if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ScriptableSingleton<>))
+                    return true;
+            }
+
+            return false;
         }
 
         private static void ReplaceReferencesInObject(Object obj)
@@ -204,6 +226,23 @@ namespace BaranKoc.RuntimeScriptableEdit
 
             patchedReferences.Clear();
             replacementCount = 0;
+        }
+
+        /// <summary>
+        /// Points the fields patched for one asset back at it, leaving every other patch in
+        /// place. Used when an asset is taken out of live tuning during Play Mode.
+        /// </summary>
+        public static void RestoreReferencesFor(ScriptableObject originalAsset)
+        {
+            if (originalAsset == null) return;
+
+            for (int i = patchedReferences.Count - 1; i >= 0; i--)
+            {
+                if (patchedReferences[i].originalValue != originalAsset) continue;
+
+                RestoreSingleReference(patchedReferences[i]);
+                patchedReferences.RemoveAt(i);
+            }
         }
 
         private static void RestoreSingleReference(PatchedReference patch)

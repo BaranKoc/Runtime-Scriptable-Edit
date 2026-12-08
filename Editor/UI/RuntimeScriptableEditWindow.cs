@@ -1,317 +1,686 @@
 using UnityEngine;
 using UnityEditor;
+using System.Collections.Generic;
 
 namespace BaranKoc.RuntimeScriptableEdit
 {
     public class RuntimeScriptableEditWindow : EditorWindow
     {
-        private RuntimeScriptableEditProfile activeProfile;
+        private enum Tab { Tune, Presets, Settings }
+
+        private static readonly string[] TabNames = { "Tune", "Presets", "Settings" };
+
+        private static readonly Color PillColor = new Color(0.17f, 0.32f, 0.52f);
+        private static readonly Color LiveColor = new Color(0.27f, 0.68f, 0.38f);
+        private static readonly Color ModifiedColor = new Color(0.90f, 0.62f, 0.16f);
+        private static readonly Color SavedColor = new Color(0.27f, 0.55f, 0.92f);
+        private static readonly Color IdleColor = new Color(0.45f, 0.45f, 0.45f);
+        private static readonly Color MissingColor = new Color(0.85f, 0.30f, 0.25f);
+
+        private static readonly Color ApplyTint = new Color(0.55f, 0.90f, 0.60f);
+        private static readonly Color SaveTint = new Color(0.55f, 0.80f, 1.00f);
+        private static readonly Color RevertTint = new Color(1.00f, 0.70f, 0.55f);
+
+        [SerializeField] private Tab currentTab = Tab.Tune;
         private Vector2 scrollPosition;
-        private Editor[] cachedEditors;
 
-        private const string CONFIRM_APPLY_KEY = "RuntimeScriptableEdit_ConfirmApply";
-        private const string CONFIRM_PERMA_SAVE_KEY = "RuntimeScriptableEdit_ConfirmPermaSave";
-        private const string CONFIRM_REVERT_KEY = "RuntimeScriptableEdit_ConfirmRevert";
+        private readonly Dictionary<ScriptableObject, Editor> cachedEditors = new Dictionary<ScriptableObject, Editor>();
+        private readonly Dictionary<ScriptableObject, bool> foldouts = new Dictionary<ScriptableObject, bool>();
+        private int objectPickerId;
 
-        private bool confirmOnApply;
-        private bool confirmOnPermaSave;
-        private bool confirmOnRevert;
+        private GUIStyle titleStyle;
+        private GUIStyle pillStyle;
+        private GUIStyle chipStyle;
+        private GUIStyle cardStyle;
+        private GUIStyle dropZoneStyle;
+        private GUIStyle typeStyle;
+        private GUIStyle sectionStyle;
+        private GUIStyle foldoutStyle;
 
         [MenuItem("Tools/RuntimeScriptableEdit/Runtime Scriptable Edit Window")]
         public static void ShowWindow()
         {
-            GetWindow<RuntimeScriptableEditWindow>("Runtime Scriptable Edit");
+            var window = GetWindow<RuntimeScriptableEditWindow>();
+            window.titleContent = new GUIContent("Runtime Scriptable Edit", EditorGUIUtility.IconContent("ScriptableObject Icon").image);
         }
+
+        private RuntimeScriptableEditSession Session => RuntimeScriptableEditSession.instance;
 
         private void OnEnable()
         {
+            titleContent = new GUIContent("Runtime Scriptable Edit", EditorGUIUtility.IconContent("ScriptableObject Icon").image);
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
-            LoadConfirmationPreferences();
-            RefreshActiveProfile();
+            RuntimeScriptableEditSession.Changed += Repaint;
         }
 
         private void OnDisable()
         {
             EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            RuntimeScriptableEditSession.Changed -= Repaint;
             CleanupEditors();
+        }
+
+        private void OnInspectorUpdate()
+        {
+            // The game can change values on the runtime copy too, so keep the inspectors fresh
+            // while playing. Edit Mode repaints on demand.
+            if (Application.isPlaying)
+            {
+                Repaint();
+            }
         }
 
         private void OnPlayModeStateChanged(PlayModeStateChange state)
         {
             if (state == PlayModeStateChange.EnteredPlayMode || state == PlayModeStateChange.EnteredEditMode)
             {
-                RefreshActiveProfile();
+                // Inspectors point at the asset in Edit Mode and at the runtime copy in Play
+                // Mode. Dropping them lets the next repaint build the right one.
+                CleanupEditors();
                 Repaint();
             }
         }
 
-        private void RefreshActiveProfile()
-        {
-            activeProfile = RuntimeScriptableEditBootstrap.GetActiveProfile();
-            CleanupEditors();
-        }
-
-        private void LoadConfirmationPreferences()
-        {
-            confirmOnApply = EditorPrefs.GetBool(CONFIRM_APPLY_KEY, true);
-            confirmOnPermaSave = EditorPrefs.GetBool(CONFIRM_PERMA_SAVE_KEY, true);
-            confirmOnRevert = EditorPrefs.GetBool(CONFIRM_REVERT_KEY, true);
-        }
-
-        private void SaveConfirmationPreferences()
-        {
-            EditorPrefs.SetBool(CONFIRM_APPLY_KEY, confirmOnApply);
-            EditorPrefs.SetBool(CONFIRM_PERMA_SAVE_KEY, confirmOnPermaSave);
-            EditorPrefs.SetBool(CONFIRM_REVERT_KEY, confirmOnRevert);
-        }
-
         private void CleanupEditors()
         {
-            if (cachedEditors != null)
+            foreach (var editor in cachedEditors.Values)
             {
-                foreach (var editor in cachedEditors)
+                if (editor != null)
                 {
-                    if (editor != null)
-                    {
-                        DestroyImmediate(editor);
-                    }
+                    DestroyImmediate(editor);
                 }
-                cachedEditors = null;
             }
+            cachedEditors.Clear();
         }
 
         private void OnGUI()
         {
+            InitStyles();
+
             DrawHeader();
+
+            EditorGUILayout.Space(4);
+            currentTab = (Tab)GUILayout.Toolbar((int)currentTab, TabNames, GUILayout.Height(24));
+            EditorGUILayout.Space(6);
+
+            scrollPosition = EditorGUILayout.BeginScrollView(scrollPosition);
+
+            switch (currentTab)
+            {
+                case Tab.Tune:
+                    DrawTuneTab();
+                    break;
+                case Tab.Presets:
+                    DrawPresetsTab();
+                    break;
+                case Tab.Settings:
+                    DrawSettingsTab();
+                    break;
+            }
+
+            EditorGUILayout.EndScrollView();
+
+            HandleObjectPicker();
+            HandleDragAndDrop(new Rect(0, 0, position.width, position.height));
+        }
+
+        #region Header
+
+        private void DrawHeader()
+        {
+            EditorGUILayout.BeginVertical(cardStyle);
+
+            EditorGUILayout.BeginHorizontal();
+            GUILayout.Label(EditorGUIUtility.IconContent("ScriptableObject Icon"), GUILayout.Width(22), GUILayout.Height(22));
+            GUILayout.Label("Runtime Scriptable Edit", titleStyle, GUILayout.Height(22));
+            GUILayout.FlexibleSpace();
+            DrawFilledLabel("v" + RuntimeScriptableEditInfo.Version, PillColor, pillStyle);
+            EditorGUILayout.EndHorizontal();
+
+            EditorGUILayout.Space(2);
+
+            GetStatus(out Color statusColor, out string statusText);
+            EditorGUILayout.BeginHorizontal();
+            DrawDot(statusColor);
+            GUILayout.Label(statusText, EditorStyles.miniLabel);
+            EditorGUILayout.EndHorizontal();
+
+            EditorGUILayout.EndVertical();
+        }
+
+        private void GetStatus(out Color color, out string text)
+        {
+            int assetCount = Session.Assets.Count;
 
             if (!Application.isPlaying)
             {
-                DrawEditModeUI();
+                color = IdleColor;
+                text = assetCount == 0
+                    ? "Edit Mode  ·  add an asset to start"
+                    : $"Edit Mode  ·  {assetCount} asset{Plural(assetCount)} go live on Play";
                 return;
             }
 
             if (!RuntimeScriptableEditRegistry.IsInitialized)
             {
-                DrawNotInitializedUI();
+                color = ModifiedColor;
+                text = "Play Mode  ·  nothing to tune yet, add an asset";
                 return;
             }
 
-            DrawPlayModeUI();
+            int entryCount = RuntimeScriptableEditRegistry.Entries.Count;
+            int patched = RuntimeScriptableEditReferenceReplacer.PatchedReferenceCount;
+            color = LiveColor;
+            text = $"Live  ·  {entryCount} asset{Plural(entryCount)}  ·  {patched} reference{Plural(patched)} patched";
         }
 
-        private void DrawHeader()
+        #endregion
+
+        #region Tune Tab
+
+        private void DrawTuneTab()
         {
-            EditorGUILayout.Space(5);
-            EditorGUILayout.LabelField("Runtime Scriptable Edit System", EditorStyles.boldLabel);
-            EditorGUILayout.Space(5);
-        }
+            DrawAddRow();
 
-        private void DrawEditModeUI()
-        {
-            EditorGUILayout.HelpBox(
-                "Runtime Scriptable Edit is only available in Play Mode.\n\n" +
-                "Set your active profile below, then enter Play Mode to edit ScriptableObjects.",
-                MessageType.Info
-            );
+            IReadOnlyList<ScriptableObject> assets = Session.Assets;
 
-            EditorGUILayout.Space(10);
-
-            EditorGUI.BeginChangeCheck();
-            RuntimeScriptableEditProfile newProfile = EditorGUILayout.ObjectField(
-                "Active Profile",
-                activeProfile,
-                typeof(RuntimeScriptableEditProfile),
-                false
-            ) as RuntimeScriptableEditProfile;
-
-            if (EditorGUI.EndChangeCheck())
+            if (assets.Count == 0)
             {
-                RuntimeScriptableEditBootstrap.SetActiveProfile(newProfile);
-                activeProfile = newProfile;
+                EditorGUILayout.Space(8);
+                EditorGUILayout.HelpBox(
+                    "No assets yet.\n\n" +
+                    "Drag ScriptableObjects into this window, use +, or right-click an asset and choose " +
+                    "Runtime Scriptable Edit > Tune Live. Then press Play and edit the values here.\n\n" +
+                    "Changes are reverted when Play Mode ends unless you Perma Save them.",
+                    MessageType.None);
+                return;
             }
 
-            if (activeProfile != null)
+            if (Application.isPlaying && RuntimeScriptableEditRegistry.IsInitialized)
             {
-                EditorGUILayout.Space(5);
-                EditorGUILayout.LabelField("Tunable Assets:", EditorStyles.boldLabel);
+                EditorGUILayout.Space(6);
+                DrawGlobalActions();
+            }
 
-                if (activeProfile.tunableAssets == null || activeProfile.tunableAssets.Count == 0)
+            EditorGUILayout.Space(6);
+
+            // Copy, because a card's remove button edits the list mid-loop.
+            var snapshot = new List<ScriptableObject>(assets);
+            foreach (var asset in snapshot)
+            {
+                DrawAssetCard(asset);
+            }
+
+            if (snapshot.Contains(null))
+            {
+                if (GUILayout.Button("Remove missing assets"))
                 {
-                    EditorGUILayout.HelpBox("No tunable assets assigned to this profile.", MessageType.Warning);
+                    Session.RemoveMissing();
                 }
-                else
-                {
-                    foreach (var asset in activeProfile.tunableAssets)
-                    {
-                        if (asset != null)
-                        {
-                            EditorGUILayout.ObjectField(asset.name, asset, typeof(ScriptableObject), false);
-                        }
-                    }
-                }
-
-            }
-
-            EditorGUILayout.Space(10);
-            EditorGUILayout.LabelField("Confirmation Options:", EditorStyles.boldLabel);
-
-            EditorGUI.BeginChangeCheck();
-            confirmOnApply = EditorGUILayout.Toggle("Confirm Temporary Apply", confirmOnApply);
-            confirmOnPermaSave = EditorGUILayout.Toggle("Confirm Perma Save", confirmOnPermaSave);
-            confirmOnRevert = EditorGUILayout.Toggle("Confirm Revert", confirmOnRevert);
-
-            if (EditorGUI.EndChangeCheck())
-            {
-                SaveConfirmationPreferences();
             }
         }
 
-        private void DrawNotInitializedUI()
+        private void DrawAddRow()
         {
-            EditorGUILayout.HelpBox(
-                "Runtime Scriptable Edit System not initialized.\n\n" +
-                "Make sure you have:\n" +
-                "1. Created a RuntimeScriptableEditProfile\n" +
-                "2. Assigned tunable ScriptableObjects to it\n" +
-                "3. Set it as the active profile",
-                MessageType.Warning
-            );
-        }
+            EditorGUILayout.BeginHorizontal();
 
-        private void DrawPlayModeUI()
-        {
-            EditorGUILayout.LabelField($"Active Profile: {activeProfile.name}", EditorStyles.boldLabel);
-            EditorGUILayout.Space(5);
+            GUILayout.Box("Drop ScriptableObjects here", dropZoneStyle, GUILayout.ExpandWidth(true), GUILayout.Height(34));
 
-            DrawGlobalActions();
-
-            EditorGUILayout.Space(10);
-            EditorGUILayout.LabelField("Tunable Assets", EditorStyles.boldLabel);
-            EditorGUILayout.Space(5);
-
-            scrollPosition = EditorGUILayout.BeginScrollView(scrollPosition);
-
-            foreach (var kvp in RuntimeScriptableEditRegistry.Entries)
+            if (GUILayout.Button(new GUIContent("+", "Pick a ScriptableObject"), GUILayout.Width(34), GUILayout.Height(34)))
             {
-                DrawTuningEntry(kvp.Key, kvp.Value);
+                objectPickerId = GUIUtility.GetControlID(FocusType.Passive) + 100;
+                EditorGUIUtility.ShowObjectPicker<ScriptableObject>(null, false, "", objectPickerId);
             }
 
-            EditorGUILayout.EndScrollView();
+            EditorGUILayout.EndHorizontal();
         }
 
         private void DrawGlobalActions()
         {
             EditorGUILayout.BeginHorizontal();
 
-            GUI.backgroundColor = Color.green;
-            if (GUILayout.Button("✓ Temporary Apply All", GUILayout.Height(30)))
+            if (TintedButton("Apply All", ApplyTint, "Write all runtime values to the assets until Play Mode ends"))
             {
-                if (ShouldConfirmAction(confirmOnApply, "Temporary apply all runtime changes?"))
-                {
+                if (Confirm(Session.confirmOnApply, "Temporary apply all runtime changes?"))
                     RuntimeScriptableEditRegistry.ApplyAll();
-                }
             }
 
-            GUI.backgroundColor = new Color(0.2f, 0.8f, 1f);
-            if (GUILayout.Button("💾 Perma Save All", GUILayout.Height(30)))
+            if (TintedButton("Save All", SaveTint, "Write all runtime values to the assets and keep them"))
             {
-                if (ShouldConfirmAction(confirmOnPermaSave, "Perma save all changes and update revert points?"))
-                {
+                if (Confirm(Session.confirmOnPermaSave, "Perma save all changes and update revert points?"))
                     RuntimeScriptableEditRegistry.PermaSaveAll();
-                }
             }
 
-            GUI.backgroundColor = new Color(1f, 0.5f, 0.3f);
-            if (GUILayout.Button("↺ Revert All", GUILayout.Height(30)))
+            if (TintedButton("Revert All", RevertTint, "Restore every asset to its revert point"))
             {
-                if (ShouldConfirmAction(confirmOnRevert, "Revert all changes to snapshot?"))
-                {
+                if (Confirm(Session.confirmOnRevert, "Revert all changes to snapshot?"))
                     RuntimeScriptableEditRegistry.RevertAll();
-                }
             }
 
-            GUI.backgroundColor = Color.white;
-
-            EditorGUILayout.EndHorizontal();
-
-            EditorGUILayout.Space(5);
-
-            if (GUILayout.Button("🔄 Re-patch References", GUILayout.Height(25)))
+            if (GUILayout.Button(new GUIContent("Re-patch", "Point objects spawned since Play began at the runtime copies"), GUILayout.Height(24), GUILayout.Width(70)))
             {
                 RuntimeScriptableEditReferenceReplacer.ReplaceAllReferences();
             }
+
+            EditorGUILayout.EndHorizontal();
         }
 
-        private void DrawTuningEntry(ScriptableObject originalAsset, RuntimeScriptableEditRegistry.ScriptableEditEntry entry)
+        private void DrawAssetCard(ScriptableObject asset)
         {
-            EditorGUILayout.BeginVertical(EditorStyles.helpBox);
+            EditorGUILayout.BeginVertical(cardStyle);
 
-            EditorGUILayout.LabelField(originalAsset.name, EditorStyles.boldLabel);
+            if (asset == null)
+            {
+                EditorGUILayout.BeginHorizontal();
+                DrawFilledLabel("Missing", MissingColor, chipStyle);
+                GUILayout.Label("Asset was deleted or moved out of the project", EditorStyles.miniLabel);
+                EditorGUILayout.EndHorizontal();
+                EditorGUILayout.EndVertical();
+                return;
+            }
+
+            RuntimeScriptableEditRegistry.ScriptableEditEntry entry = Application.isPlaying
+                ? RuntimeScriptableEditRegistry.GetEntry(asset)
+                : null;
+
+            if (!foldouts.TryGetValue(asset, out bool expanded))
+            {
+                expanded = true;
+            }
 
             EditorGUILayout.BeginHorizontal();
-            EditorGUILayout.ObjectField("Original", originalAsset, typeof(ScriptableObject), false);
-            EditorGUILayout.ObjectField("Runtime", entry.runtimeCopy, typeof(ScriptableObject), false);
+            GUIContent nameContent = new GUIContent(asset.name);
+            Rect foldoutRect = GUILayoutUtility.GetRect(nameContent, foldoutStyle, GUILayout.ExpandWidth(false));
+            expanded = EditorGUI.Foldout(foldoutRect, expanded, nameContent, true, foldoutStyle);
+            foldouts[asset] = expanded;
+            GUILayout.Label(asset.GetType().Name, typeStyle);
+            GUILayout.FlexibleSpace();
+
+            GetChip(entry, out Color chipColor, out string chipText);
+            DrawFilledLabel(chipText, chipColor, chipStyle);
+
+            if (GUILayout.Button(new GUIContent(EditorGUIUtility.IconContent("d_Search Icon").image, "Ping the asset"), EditorStyles.iconButton, GUILayout.Width(20)))
+            {
+                EditorGUIUtility.PingObject(asset);
+            }
+
+            if (GUILayout.Button(new GUIContent("✕", "Stop tuning this asset"), EditorStyles.iconButton, GUILayout.Width(20)))
+            {
+                Session.Remove(asset);
+                GUIUtility.ExitGUI();
+            }
+
             EditorGUILayout.EndHorizontal();
 
-            EditorGUILayout.Space(5);
+            if (expanded)
+            {
+                EditorGUILayout.Space(2);
+                DrawCardBody(asset, entry);
+            }
 
-            Editor editor = Editor.CreateEditor(entry.runtimeCopy);
+            EditorGUILayout.EndVertical();
+            EditorGUILayout.Space(2);
+        }
+
+        private void DrawCardBody(ScriptableObject asset, RuntimeScriptableEditRegistry.ScriptableEditEntry entry)
+        {
+            if (!Application.isPlaying)
+            {
+                // In Edit Mode this is the asset itself, so edits land on disk as usual.
+                DrawInspector(asset, asset);
+                return;
+            }
+
+            if (entry == null)
+            {
+                EditorGUILayout.HelpBox("Not live. Remove and re-add the asset to tune it.", MessageType.Warning);
+                return;
+            }
+
+            EditorGUI.BeginChangeCheck();
+            DrawInspector(asset, entry.runtimeCopy);
+            if (EditorGUI.EndChangeCheck())
+            {
+                entry.RefreshModified();
+            }
+
+            EditorGUILayout.Space(4);
+            DrawEntryActions(entry);
+        }
+
+        private void DrawInspector(ScriptableObject key, ScriptableObject target)
+        {
+            if (target == null) return;
+
+            cachedEditors.TryGetValue(key, out Editor editor);
+            Editor.CreateCachedEditor(target, null, ref editor);
+            cachedEditors[key] = editor;
+
             if (editor != null)
             {
                 editor.OnInspectorGUI();
-                DestroyImmediate(editor);
             }
-
-            EditorGUILayout.Space(5);
-
-            DrawEntryActions(entry);
-
-            EditorGUILayout.EndVertical();
-            EditorGUILayout.Space(10);
         }
 
         private void DrawEntryActions(RuntimeScriptableEditRegistry.ScriptableEditEntry entry)
         {
             EditorGUILayout.BeginHorizontal();
 
-            GUI.backgroundColor = Color.green;
-            if (GUILayout.Button("✓ Temporary Apply", GUILayout.Height(25)))
+            if (TintedButton("Apply", ApplyTint, "Write the runtime values to the asset until Play Mode ends", 20))
             {
-                if (ShouldConfirmAction(confirmOnApply, "Temporary apply runtime changes?"))
-                {
+                if (Confirm(Session.confirmOnApply, "Temporary apply runtime changes?"))
                     entry.Apply();
-                }
             }
 
-            GUI.backgroundColor = new Color(0.2f, 0.8f, 1f);
-            if (GUILayout.Button("💾 Perma Save", GUILayout.Height(25)))
+            if (TintedButton("Perma Save", SaveTint, "Write the runtime values to the asset and keep them", 20))
             {
-                if (ShouldConfirmAction(confirmOnPermaSave, "Perma save changes and update revert point?"))
-                {
+                if (Confirm(Session.confirmOnPermaSave, "Perma save changes and update revert point?"))
                     entry.PermaSave();
-                }
             }
 
-            GUI.backgroundColor = new Color(1f, 0.5f, 0.3f);
-            if (GUILayout.Button("↺ Revert", GUILayout.Height(25)))
+            using (new EditorGUI.DisabledScope(!entry.IsModified))
             {
-                if (ShouldConfirmAction(confirmOnRevert, "Revert to snapshot?"))
+                if (TintedButton("Revert", RevertTint, "Restore the values from the last Perma Save, or from when Play began", 20))
                 {
-                    entry.Revert();
+                    if (Confirm(Session.confirmOnRevert, "Revert to snapshot?"))
+                        entry.Revert();
                 }
             }
-
-            GUI.backgroundColor = Color.white;
 
             EditorGUILayout.EndHorizontal();
         }
 
-        private bool ShouldConfirmAction(bool requiresConfirmation, string message)
+        private static void GetChip(RuntimeScriptableEditRegistry.ScriptableEditEntry entry, out Color color, out string text)
+        {
+            if (!Application.isPlaying)
+            {
+                color = IdleColor;
+                text = "Queued";
+            }
+            else if (entry == null)
+            {
+                color = MissingColor;
+                text = "Not live";
+            }
+            else if (entry.IsModified)
+            {
+                color = ModifiedColor;
+                text = "Modified";
+            }
+            else if (entry.isPermaSaved)
+            {
+                color = SavedColor;
+                text = "Saved";
+            }
+            else
+            {
+                color = LiveColor;
+                text = "Live";
+            }
+        }
+
+        #endregion
+
+        #region Presets Tab
+
+        private void DrawPresetsTab()
+        {
+            EditorGUILayout.LabelField("Presets", sectionStyle);
+            EditorGUILayout.LabelField("A preset is a saved list of assets. Load replaces the current list; Merge adds to it.", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.Space(4);
+
+            string[] guids = AssetDatabase.FindAssets("t:" + nameof(RuntimeScriptableEditProfile));
+
+            if (guids.Length == 0)
+            {
+                EditorGUILayout.HelpBox("No presets in this project yet.", MessageType.None);
+            }
+
+            foreach (string guid in guids)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                var preset = AssetDatabase.LoadAssetAtPath<RuntimeScriptableEditProfile>(path);
+                if (preset == null) continue;
+
+                int count = preset.tunableAssets != null ? preset.tunableAssets.Count : 0;
+
+                EditorGUILayout.BeginHorizontal(cardStyle);
+                using (new EditorGUI.DisabledScope(true))
+                {
+                    EditorGUILayout.ObjectField(preset, typeof(RuntimeScriptableEditProfile), false);
+                }
+                GUILayout.Label($"{count} asset{Plural(count)}", EditorStyles.miniLabel, GUILayout.Width(60));
+
+                if (GUILayout.Button("Load", GUILayout.Width(55)))
+                {
+                    Session.LoadPreset(preset, replace: true);
+                    currentTab = Tab.Tune;
+                }
+
+                if (GUILayout.Button("Merge", GUILayout.Width(55)))
+                {
+                    Session.LoadPreset(preset, replace: false);
+                    currentTab = Tab.Tune;
+                }
+
+                EditorGUILayout.EndHorizontal();
+            }
+
+            EditorGUILayout.Space(8);
+
+            using (new EditorGUI.DisabledScope(Session.Assets.Count == 0))
+            {
+                if (GUILayout.Button("Save current list as preset…", GUILayout.Height(24)))
+                {
+                    string path = EditorUtility.SaveFilePanelInProject("Save Preset", "RuntimeScriptableEditPreset", "asset", "Choose where to save the preset");
+                    if (!string.IsNullOrEmpty(path))
+                    {
+                        EditorGUIUtility.PingObject(Session.SaveAsPreset(path));
+                    }
+                }
+            }
+        }
+
+        #endregion
+
+        #region Settings Tab
+
+        private void DrawSettingsTab()
+        {
+            EditorGUILayout.LabelField("Confirmations", sectionStyle);
+
+            EditorGUI.BeginChangeCheck();
+            Session.confirmOnApply = EditorGUILayout.Toggle("Confirm Apply", Session.confirmOnApply);
+            Session.confirmOnPermaSave = EditorGUILayout.Toggle("Confirm Perma Save", Session.confirmOnPermaSave);
+            Session.confirmOnRevert = EditorGUILayout.Toggle("Confirm Revert", Session.confirmOnRevert);
+
+            EditorGUILayout.Space(8);
+            EditorGUILayout.LabelField("Window", sectionStyle);
+            Session.openWindowOnPlay = EditorGUILayout.Toggle("Open on Play", Session.openWindowOnPlay);
+
+            if (EditorGUI.EndChangeCheck())
+            {
+                Session.SavePreferences();
+            }
+
+            EditorGUILayout.Space(8);
+            EditorGUILayout.LabelField("About", sectionStyle);
+            EditorGUILayout.LabelField("Your asset list and these settings are stored per user in UserSettings/RuntimeScriptableEdit.asset.", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.Space(4);
+
+            EditorGUILayout.BeginHorizontal();
+            if (EditorGUILayout.LinkButton("GitHub"))
+            {
+                Application.OpenURL(RuntimeScriptableEditInfo.RepositoryUrl);
+            }
+            if (EditorGUILayout.LinkButton("Releases"))
+            {
+                Application.OpenURL(RuntimeScriptableEditInfo.ReleasesUrl);
+            }
+            GUILayout.FlexibleSpace();
+            EditorGUILayout.EndHorizontal();
+        }
+
+        #endregion
+
+        #region Input
+
+        private void HandleObjectPicker()
+        {
+            Event evt = Event.current;
+            if (evt.type != EventType.ExecuteCommand || evt.commandName != "ObjectSelectorClosed")
+                return;
+
+            if (EditorGUIUtility.GetObjectPickerControlID() != objectPickerId)
+                return;
+
+            if (EditorGUIUtility.GetObjectPickerObject() is ScriptableObject picked)
+            {
+                AddWithFeedback(picked);
+            }
+
+            evt.Use();
+        }
+
+        private void HandleDragAndDrop(Rect dropArea)
+        {
+            Event evt = Event.current;
+            if (evt.type != EventType.DragUpdated && evt.type != EventType.DragPerform)
+                return;
+
+            if (!dropArea.Contains(evt.mousePosition))
+                return;
+
+            bool hasTunable = false;
+            foreach (Object obj in DragAndDrop.objectReferences)
+            {
+                if (obj is ScriptableObject so && (RuntimeScriptableEditSession.CanTune(so) || so is RuntimeScriptableEditProfile))
+                {
+                    hasTunable = true;
+                    break;
+                }
+            }
+
+            if (!hasTunable)
+                return;
+
+            DragAndDrop.visualMode = DragAndDropVisualMode.Copy;
+
+            if (evt.type == EventType.DragPerform)
+            {
+                DragAndDrop.AcceptDrag();
+                foreach (Object obj in DragAndDrop.objectReferences)
+                {
+                    if (obj is RuntimeScriptableEditProfile preset)
+                    {
+                        // Dropping a preset merges its assets, the same as the Merge button.
+                        Session.LoadPreset(preset, replace: false);
+                    }
+                    else if (obj is ScriptableObject so)
+                    {
+                        AddWithFeedback(so);
+                    }
+                }
+                currentTab = Tab.Tune;
+            }
+
+            evt.Use();
+        }
+
+        private void AddWithFeedback(ScriptableObject asset)
+        {
+            if (!RuntimeScriptableEditSession.CanTune(asset))
+            {
+                ShowNotification(new GUIContent($"{asset.name} is not an asset on disk"));
+                return;
+            }
+
+            if (!Session.Add(asset))
+            {
+                ShowNotification(new GUIContent($"{asset.name} is already listed"));
+            }
+        }
+
+        #endregion
+
+        #region Drawing Helpers
+
+        private void InitStyles()
+        {
+            if (titleStyle != null) return;
+
+            titleStyle = new GUIStyle(EditorStyles.boldLabel) { fontSize = 15, alignment = TextAnchor.MiddleLeft };
+
+            pillStyle = new GUIStyle(EditorStyles.miniLabel)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                padding = new RectOffset(8, 8, 2, 2),
+                fontStyle = FontStyle.Bold
+            };
+            pillStyle.normal.textColor = Color.white;
+
+            chipStyle = new GUIStyle(pillStyle) { padding = new RectOffset(6, 6, 1, 1), fontSize = 9 };
+
+            cardStyle = new GUIStyle(EditorStyles.helpBox) { padding = new RectOffset(8, 8, 6, 6) };
+
+            dropZoneStyle = new GUIStyle(EditorStyles.helpBox)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 11,
+                fontStyle = FontStyle.Italic
+            };
+            dropZoneStyle.normal.textColor = EditorStyles.centeredGreyMiniLabel.normal.textColor;
+
+            typeStyle = new GUIStyle(EditorStyles.miniLabel);
+            typeStyle.normal.textColor = EditorStyles.centeredGreyMiniLabel.normal.textColor;
+
+            sectionStyle = new GUIStyle(EditorStyles.boldLabel);
+
+            foldoutStyle = new GUIStyle(EditorStyles.foldout) { fontStyle = FontStyle.Bold };
+        }
+
+        private static void DrawFilledLabel(string text, Color color, GUIStyle style)
+        {
+            GUIContent content = new GUIContent(text);
+            Vector2 size = style.CalcSize(content);
+            Rect rect = GUILayoutUtility.GetRect(size.x, size.y, GUILayout.ExpandWidth(false));
+            rect.y += 1;
+            EditorGUI.DrawRect(rect, color);
+            GUI.Label(rect, content, style);
+        }
+
+        private static void DrawDot(Color color)
+        {
+            Rect rect = GUILayoutUtility.GetRect(10, 14, GUILayout.ExpandWidth(false));
+            rect = new Rect(rect.x + 1, rect.y + 4, 8, 8);
+            Color previous = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(rect, EditorGUIUtility.whiteTexture, ScaleMode.StretchToFill, true, 0, color, 0, 4);
+            GUI.color = previous;
+        }
+
+        private static bool TintedButton(string label, Color tint, string tooltip, float height = 24)
+        {
+            Color previous = GUI.backgroundColor;
+            GUI.backgroundColor = tint;
+            bool clicked = GUILayout.Button(new GUIContent(label, tooltip), GUILayout.Height(height));
+            GUI.backgroundColor = previous;
+            return clicked;
+        }
+
+        private static bool Confirm(bool requiresConfirmation, string message)
         {
             if (!requiresConfirmation)
                 return true;
 
-            return EditorUtility.DisplayDialog("Confirm Action", message, "Yes", "No");
+            return EditorUtility.DisplayDialog("Runtime Scriptable Edit", message, "Yes", "No");
         }
+
+        private static string Plural(int count)
+        {
+            return count == 1 ? "" : "s";
+        }
+
+        #endregion
     }
 }
