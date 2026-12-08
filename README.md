@@ -5,10 +5,10 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/BaranKoc/Runtime-Scriptable-Edit/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/BaranKoc/Runtime-Scriptable-Edit?label=release"></a>
   <img alt="Unity 6000.0.68f1 or newer" src="https://img.shields.io/badge/Unity-6000.0.68f1%2B-000000?logo=unity&logoColor=white">
   <img alt="Editor only" src="https://img.shields.io/badge/scope-Editor%20only-blue">
   <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-brightgreen">
-  <img alt="Asset Store pending publication" src="https://img.shields.io/badge/Asset%20Store-pending%20publication-yellow">
 </p>
 
 ---
@@ -16,9 +16,13 @@
 Unity throws away ScriptableObject edits made during Play Mode the moment you leave it. So
 the usual tuning loop is: play, guess, stop, edit, play again.
 
-Runtime Scriptable Edit replaces that loop. It hands your scene a disposable copy of each
-asset you nominate, lets you edit that copy live in a dedicated window, and gives you an
-explicit choice when you stop: throw the changes away, or write them back to the real asset.
+Runtime Scriptable Edit replaces that loop. Drop an asset into one window, press Play, and
+edit a disposable copy of it live. When you are happy, **Perma Save** writes the values back
+to the real asset. Everything else is thrown away when you stop.
+
+<p align="center">
+  <img alt="The Runtime Scriptable Edit window in Play Mode" src="Documentation/Images/window.png" width="551">
+</p>
 
 <p align="center">
   <strong>Editor-only.</strong> Nothing in this package is compiled into a build.
@@ -39,21 +43,28 @@ explicit choice when you stop: throw the changes away, or write them back to the
 <h2>⚙️ Installation</h2>
 
 <details open>
-<summary><strong>From the Asset Store</strong></summary>
+<summary><strong>Unity package (recommended)</strong></summary>
 
 <br>
 
-Import the package. It installs to `Assets/RuntimeScriptableEdit/` and needs no further
-setup.
+1. Download `RuntimeScriptableEdit-vX.Y.Z.unitypackage` from the
+   [latest release](https://github.com/BaranKoc/Runtime-Scriptable-Edit/releases/latest).
+2. In Unity: `Assets > Import Package > Custom Package…` and pick the file.
+
+It installs to `Assets/RuntimeScriptableEdit/` and needs no further setup.
 
 </details>
 
 <details>
-<summary><strong>Manually</strong></summary>
+<summary><strong>From source</strong></summary>
 
 <br>
 
-Copy the `RuntimeScriptableEdit` folder anywhere inside your `Assets` folder.
+Clone or download this repository into any folder inside your project's `Assets` folder:
+
+```
+git clone https://github.com/BaranKoc/Runtime-Scriptable-Edit.git Assets/RuntimeScriptableEdit
+```
 
 > **Note**
 > It does **not** need to go in an `Editor` folder. The package carries its own assembly
@@ -70,29 +81,20 @@ Copy the `RuntimeScriptableEdit` folder anywhere inside your `Assets` folder.
 <table>
   <tr>
     <td align="center"><strong>1</strong></td>
-    <td><strong>Create a profile.</strong><br><code>Assets &gt; Create &gt; Runtime Scriptable Edit &gt; Profile</code></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>2</strong></td>
-    <td><strong>List the assets you want to tune.</strong><br>Select the profile and add your ScriptableObjects to <code>Tunable Assets</code>.</td>
-  </tr>
-  <tr>
-    <td align="center"><strong>3</strong></td>
     <td><strong>Open the window.</strong><br><code>Tools &gt; RuntimeScriptableEdit &gt; Runtime Scriptable Edit Window</code></td>
   </tr>
   <tr>
-    <td align="center"><strong>4</strong></td>
-    <td><strong>Set the profile as active.</strong><br>Drag it onto the <code>Active Profile</code> field, or pick it with the field's picker button. This field only appears in Edit Mode.</td>
+    <td align="center"><strong>2</strong></td>
+    <td><strong>Add the assets you want to tune.</strong><br>Drag ScriptableObjects into the window, press <code>+</code>, or right-click them in the Project window and choose <code>Runtime Scriptable Edit &gt; Tune Live</code>.</td>
   </tr>
   <tr>
-    <td align="center"><strong>5</strong></td>
-    <td><strong>Press Play and tune.</strong><br>Every tunable asset gets an inspector in the window. Edits apply on the next frame.</td>
-  </tr>
-  <tr>
-    <td align="center"><strong>6</strong></td>
-    <td><strong>Decide what to keep.</strong><br>See the table below.</td>
+    <td align="center"><strong>3</strong></td>
+    <td><strong>Press Play and tune.</strong><br>Each asset gets an inspector in the window. Edits apply on the next frame. Press <strong>Perma Save</strong> to keep them.</td>
   </tr>
 </table>
+
+You can add and remove assets at any time, including during Play Mode. The list is stored
+per user in `UserSettings/`, so it never ends up in source control.
 
 <h3>What the three buttons do</h3>
 
@@ -102,7 +104,7 @@ Copy the `RuntimeScriptableEdit` folder anywhere inside your `Assets` folder.
     <th align="left">Effect</th>
   </tr>
   <tr>
-    <td><strong>Temporary Apply</strong></td>
+    <td><strong>Apply</strong></td>
     <td>Writes to the real asset now, but it is rolled back when Play Mode ends</td>
   </tr>
   <tr>
@@ -115,8 +117,18 @@ Copy the `RuntimeScriptableEdit` folder anywhere inside your `Assets` folder.
   </tr>
 </table>
 
+Each asset card shows its state: <code>Queued</code> (waiting for Play), <code>Live</code>,
+<code>Modified</code> (differs from its revert point) or <code>Saved</code>.
+
 > **Warning**
 > Anything you have not **Perma Saved** is reverted automatically on exiting Play Mode.
+
+<h3>Presets</h3>
+
+A preset is a saved list of assets, handy when you switch between tuning sessions
+(`CombatTuning`, `MovementTuning`). Save the current list from the **Presets** tab, and load
+or merge it later from the same tab, by dropping it into the window, or with
+`Runtime Scriptable Edit > Load as Preset` on the asset. Presets are optional.
 
 ---
 
@@ -128,8 +140,8 @@ A capsule patrols and bounces using nothing but the values in `DemoMovementConfi
 on-screen readout shows the values being read on the current frame, so dragging a slider in
 the window while the scene runs shows the number and the motion changing together.
 
-The demo profile ships pre-populated. Open the scene, set it as the active profile, press
-Play, and start tuning.
+Open the scene, drag `Demo/Data/DemoMovementConfig` into the window (or load the demo
+preset), press Play, and start tuning.
 
 ---
 
@@ -152,7 +164,9 @@ void Awake()
 ```
 
 The package swaps your component's *reference* to point at a runtime copy. A value already
-copied out of the asset is beyond its reach.
+copied out of the asset is beyond its reach. Assets reached only through another asset or
+loaded by path (`Resources.Load`, Addressables) are not repointed either; press **Apply** to
+push the values onto the real asset for those.
 
 ---
 
@@ -161,7 +175,7 @@ copied out of the asset is beyond its reach.
 Full setup guide, API reference and troubleshooting:
 
 * **[Documentation/QuickStart.md](Documentation/QuickStart.md)**
-* **[Documentation/RuntimeScriptableEdit_Documentation.pdf](Documentation/RuntimeScriptableEdit_Documentation.pdf)**
+* **[CHANGELOG.md](CHANGELOG.md)**
 
 ---
 
@@ -169,23 +183,17 @@ Full setup guide, API reference and troubleshooting:
 
 ```
 RuntimeScriptableEdit/
-├── Runtime/          RuntimeScriptableEditProfile — the only type your build-time code sees
-├── Editor/           Bootstrap, registry, reference replacer, editor window
+├── Runtime/          RuntimeScriptableEditProfile (presets) — the only type your build-time code sees
+├── Editor/           Session, bootstrap, registry, reference replacer, editor window
 ├── Demo/             Sample config, mover, HUD and the demo scene
-└── Documentation/    Quick start guide and PDF manual
+└── Documentation/    Setup guide and images
 ```
 
 ---
 
-<h2>🛒 Unity Asset Store</h2>
+<h2>📦 Releases</h2>
 
-<table>
-  <tr>
-    <td><strong>Status</strong></td>
-    <td>⚠️ <em>Currently in the publishing process — not yet available.</em></td>
-  </tr>
-  <tr>
-    <td><strong>Link</strong></td>
-    <td><em>Will be added once live.</em></td>
-  </tr>
-</table>
+Every version is published on the
+[Releases page](https://github.com/BaranKoc/Runtime-Scriptable-Edit/releases) as a
+`.unitypackage`. Bug reports and ideas are welcome in
+[Issues](https://github.com/BaranKoc/Runtime-Scriptable-Edit/issues).

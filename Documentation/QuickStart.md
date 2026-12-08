@@ -1,6 +1,6 @@
 # Runtime Scriptable Edit — Setup Guide and API Reference
 
-Version 1.0 · Unity 6000.0.68f1 or newer · Editor-only
+Version 1.1 · Unity 6000.0.68f1 or newer · Editor-only
 
 ---
 
@@ -28,11 +28,13 @@ the value on exit, or writing it down and typing it back in afterwards.
 
 Runtime Scriptable Edit removes that choice:
 
-- On entering Play Mode it makes an in-memory **runtime copy** of every asset you nominated,
-  plus a **snapshot** used as the revert point.
+- You list the assets you want to tune in one window. The list is per user and needs no setup
+  asset.
+- On entering Play Mode it makes an in-memory **runtime copy** of every listed asset, plus a
+  **snapshot** used as the revert point.
 - It then rewrites the references held by your scene objects to point at the runtime copy, so
   your game reads the copy rather than the asset.
-- You edit the copy through a dedicated window while the game runs.
+- You edit the copy in the same window while the game runs.
 - On exit, anything not explicitly **Perma Saved** is rolled back.
 
 Your original assets are never modified unless you ask for it.
@@ -41,13 +43,15 @@ Your original assets are never modified unless you ask for it.
 
 ## 2. Installation
 
-### From the Asset Store
+### Unity package (recommended)
 
-Import the package. It installs to `Assets/RuntimeScriptableEdit/`.
+Download `RuntimeScriptableEdit-vX.Y.Z.unitypackage` from the
+[Releases page](https://github.com/BaranKoc/Runtime-Scriptable-Edit/releases) and import it
+with `Assets > Import Package > Custom Package…`. It installs to `Assets/RuntimeScriptableEdit/`.
 
-### Manually
+### From source
 
-Copy the `RuntimeScriptableEdit` folder anywhere inside your project's `Assets` folder.
+Clone or copy the repository into any folder inside your project's `Assets` folder.
 
 It does **not** need to live in an `Editor` folder. The package ships three assembly
 definitions and the editor assembly is already restricted to the Editor platform:
@@ -58,8 +62,15 @@ definitions and the editor assembly is already restricted to the Editor platform
 | `BaranKoc.RuntimeScriptableEdit.Editor` | `Editor/` | Editor only |
 | `BaranKoc.RuntimeScriptableEdit.Demo` | `Demo/` | All |
 
-Only `RuntimeScriptableEditProfile` lives in the runtime assembly, so referencing a profile
-from your own gameplay code will not break a player build. All behaviour is editor-side.
+Only `RuntimeScriptableEditProfile` (the preset type) lives in the runtime assembly, so
+referencing a preset from your own gameplay code will not break a player build. All behaviour
+is editor-side.
+
+### Upgrading from 1.0
+
+Import over the old version. On first load, 1.1 copies the assets of your old active profile
+into the window's list and keeps your confirmation choices, so nothing needs redoing. The
+profile asset itself is kept and now appears as a preset.
 
 ### Removing the demo
 
@@ -69,45 +80,43 @@ The `Demo` folder is self-contained. Delete it and nothing else stops working.
 
 ## 3. Setup, step by step
 
-**1 — Create a profile.**
-
-`Assets > Create > Runtime Scriptable Edit > Profile`
-
-A profile is just a list of the assets you want to tune. Most projects need one; large
-projects often keep several (`CombatTuning`, `MovementTuning`) and switch between them.
-
-**2 — Populate `Tunable Assets`.**
-
-Select the profile, press `+` on the `Tunable Assets` list, then fill the new row either by
-dragging a ScriptableObject onto it or by clicking the picker button at the right edge of
-the field and choosing one. There is no interface to implement and no base class to
-inherit — the package works with the config assets you already have.
-
-Note that Unity's `+` copies the last row rather than adding an empty one, so a new row
-usually arrives already holding the previous asset. Just pick the asset you actually want
-over the top of it. Empty and duplicated rows are harmless — they are skipped, with a
-warning naming the profile, when you enter Play Mode.
-
-**3 — Open the window.**
+**1 — Open the window.**
 
 `Tools > RuntimeScriptableEdit > Runtime Scriptable Edit Window`
 
-**4 — Assign the active profile.**
+**2 — Add assets.**
 
-In Edit Mode the window shows an `Active Profile` field. Drag your profile onto it, or click
-the picker button at the right edge of the field and select the profile from the list.
+Any of these adds a ScriptableObject asset to the list on the **Tune** tab:
 
-The choice is stored in `EditorPrefs`, so it is per-user rather than committed to the
-project. Two people on the same project can each have a different profile active.
+- drag one or more assets from the Project window into the window;
+- press `+` next to the drop zone and pick one;
+- right-click assets in the Project window and choose `Runtime Scriptable Edit > Tune Live`.
 
-**5 — Configure confirmations (optional).**
+There is no interface to implement and no base class to inherit — the package works with the
+config assets you already have. Only assets on disk can be added, because Apply and Perma
+Save write back to them. `✕` on a card, or `Runtime Scriptable Edit > Stop Tuning`, removes
+an asset.
 
-Below the profile field are three toggles controlling whether Apply, Perma Save and Revert
-ask for confirmation. All default to on. Turn them off once the workflow is familiar.
+The list is stored per user in `UserSettings/RuntimeScriptableEdit.asset`, which Unity keeps
+out of source control. Two people on the same project can tune different assets.
 
-**6 — Enter Play Mode.**
+**3 — Enter Play Mode.**
 
-The window switches to its tuning view and lists an inspector for each tunable asset.
+Each card's inspector switches from the asset itself to its runtime copy, and the header shows
+how many references were patched. Assets added during Play Mode go live immediately. Assets
+removed during Play Mode are reverted (unless Perma Saved) and their references restored.
+
+**4 — Presets (optional).**
+
+The **Presets** tab lists every preset in the project. **Load** replaces the current list,
+**Merge** adds to it, and **Save current list as preset…** writes a new preset asset. Dropping
+a preset into the window merges it; `Runtime Scriptable Edit > Load as Preset` on the asset
+loads it. Presets are ordinary assets, so unlike the list they can be committed and shared.
+
+**5 — Settings (optional).**
+
+The **Settings** tab controls which actions ask for confirmation (by default only Perma Save
+does) and whether the window opens itself when you press Play.
 
 ---
 
@@ -118,10 +127,8 @@ The window switches to its tuning view and lists an inspector for each tunable a
 A capsule patrols left and right and bounces, driven entirely by `DemoMovementConfig`. An
 on-screen readout prints the values being read on the current frame.
 
-Open the scene, open the window, and set `Active Profile` to
-`Demo/Data/DemoRuntimeScriptableEditProfile.asset` — it ships already populated, so that
-one assignment is the whole setup. The active profile itself lives in `EditorPrefs` rather
-than in the package, so it cannot arrive pre-selected on your machine.
+Open the scene, open the window, and drag `Demo/Data/DemoMovementConfig.asset` into it — or
+load the shipped `DemoRuntimeScriptableEditProfile` preset from the Presets tab.
 
 Then press Play and drag `Bounce Height` or `Move Speed`. The readout and the capsule change
 together — that pairing is the proof that your scene is reading the runtime copy rather than
@@ -137,31 +144,35 @@ uses the legacy Input Manager, the Input System package, or both.
 
 ## 5. Apply, Perma Save and Revert
 
-Three operations, available per-asset and for all assets at once.
+Three operations, available per asset and for all assets at once.
 
 | Operation | Writes to the asset on disk | Survives leaving Play Mode | Moves the revert point |
 |---|---|---|---|
-| **Temporary Apply** | Yes | **No** — rolled back on exit | No |
+| **Apply** | Yes | **No** — rolled back on exit | No |
 | **Perma Save** | Yes | **Yes** | Yes |
-| **Revert** | Yes | n/a | No — restores it |
+| **Revert** | Only if Apply changed it | n/a | No — restores it |
 
-**Temporary Apply** exists for systems that read the asset directly rather than through a
-patched reference — an asset loaded through `Resources.Load` or Addressables, for example.
-Pushing the values onto the real asset makes those systems see them too, and the change is
-still undone on exit.
+**Apply** is a temporary apply. It exists for systems that read the asset directly rather
+than through a patched reference — an asset loaded through `Resources.Load` or Addressables,
+for example. Pushing the values onto the real asset makes those systems see them too, and the
+change is still undone on exit.
 
 **Perma Save** is the one that keeps your work. It writes the runtime values to the asset
 *and* updates the snapshot, so exiting Play Mode has nothing to roll back.
 
 **Revert** restores the values captured at the last Perma Save, or at the moment Play Mode
-started if you have not Perma Saved.
+started if you have not Perma Saved. It writes to disk only when Apply had put temporary
+values on the asset, so an asset you merely tuned in memory is never re-saved.
 
 **On exiting Play Mode**, every entry that has not been Perma Saved is reverted
 automatically. Perma Saved entries keep their values.
 
-> Because Temporary Apply and Revert both write to the asset on disk, a crash or a forced
-> quit during Play Mode can leave an asset holding temporary values. If you are tuning
-> something you cannot afford to lose, commit it to source control first.
+Each card shows the entry's state: `Queued` in Edit Mode, then `Live`, `Modified` while the
+runtime copy differs from its revert point, and `Saved` after a Perma Save.
+
+> Because Apply and Revert both write to the asset on disk, a crash or a forced quit during
+> Play Mode can leave an asset holding temporary values. If you are tuning something you
+> cannot afford to lose, commit it to source control first.
 
 ---
 
@@ -206,7 +217,8 @@ Caching the *reference itself* is fine and expected. Only caching the *values* b
 ### Supported field shapes
 
 The reference replacer patches these on every `MonoBehaviour` in the loaded scenes
-(including inactive ones) and on every non-asset ScriptableObject in memory:
+(including inactive ones) and on every non-asset ScriptableObject in memory, except editor
+windows, inspectors and editor singletons:
 
 - a single field of a ScriptableObject type
 - an array of a ScriptableObject type
@@ -222,7 +234,7 @@ because runtime copies are themselves scanned.
 A prefab instantiated after Play Mode began holds the original reference, not the patched
 one. Two options:
 
-- press **Re-patch References** in the window, or
+- press **Re-patch** in the window, or
 - call `RuntimeScriptableEditReferenceReplacer.RepatchSingleObject(obj)` from your spawn code.
 
 ---
@@ -233,7 +245,7 @@ one. Two options:
 Entering Play Mode
    │
    ├─ RuntimeScriptableEditBootstrap hears EnteredPlayMode
-   ├─ Registry builds, per tunable asset:
+   ├─ Registry builds, per asset in RuntimeScriptableEditSession:
    │      runtimeCopy     ← the object your scene will actually read
    │      revertSnapshot  ← the values restored by Revert
    └─ ReferenceReplacer walks every MonoBehaviour and in-memory
@@ -267,21 +279,34 @@ Namespace: `BaranKoc.RuntimeScriptableEdit`
 
 ### RuntimeScriptableEditProfile : ScriptableObject
 
-*Runtime assembly. Safe to reference from gameplay code.*
+*Runtime assembly. A preset. Safe to reference from gameplay code.*
 
 | Member | Type | Description |
 |---|---|---|
-| `tunableAssets` | `List<ScriptableObject>` | Assets that get a runtime copy |
+| `tunableAssets` | `List<ScriptableObject>` | Assets the preset adds to the list when loaded |
 | `autoRepatchOnInstantiate` | `bool` | Reserved for future automatic re-patching |
+
+### RuntimeScriptableEditSession : ScriptableSingleton
+
+*The per-user asset list and window settings. Use `RuntimeScriptableEditSession.instance`.*
+
+| Member | Description |
+|---|---|
+| `Assets` | The listed assets |
+| `Add(asset)` / `Remove(asset)` | Edit the list; during Play Mode the change goes live at once |
+| `Contains(asset)` | Whether an asset is listed |
+| `Clear()` / `RemoveMissing()` | Empty the list / drop deleted assets |
+| `LoadPreset(preset, replace)` | Copy a preset's assets into the list |
+| `SaveAsPreset(assetPath)` | Write the list to a new preset asset |
+| `CanTune(asset)` | Static. Whether an asset can be listed (an asset on disk, not a preset) |
+| `Changed` | Static event raised whenever the list changes |
 
 ### RuntimeScriptableEditBootstrap
 
 *Static. Subscribes to Play Mode transitions via `[InitializeOnLoad]`.*
 
-| Member | Description |
-|---|---|
-| `GetActiveProfile()` | Returns the active profile, or `null` |
-| `SetActiveProfile(profile)` | Sets it; pass `null` to clear |
+`GetActiveProfile()` and `SetActiveProfile(profile)` are obsolete since 1.1. The first returns
+`null`; the second loads the profile as a preset, replacing the list.
 
 ### RuntimeScriptableEditRegistry
 
@@ -290,9 +315,9 @@ Namespace: `BaranKoc.RuntimeScriptableEdit`
 | Member | Description |
 |---|---|
 | `IsInitialized` | `true` once at least one entry exists |
-| `ActiveProfile` | Profile the registry was built from |
 | `Entries` | `IReadOnlyDictionary<ScriptableObject, ScriptableEditEntry>`, keyed by original asset |
-| `Initialize(profile)` | Rebuilds the registry from a profile |
+| `Initialize(assets)` | Rebuilds the registry from a list of assets (or a preset) |
+| `AddEntry(asset)` / `RemoveEntry(asset)` | Adds or drops one entry during Play Mode |
 | `GetEntry(asset)` | Entry for an original asset, or `null` |
 | `GetRuntimeCopy(asset)` | Runtime copy for an original asset, or `null` |
 | `IsOriginalAsset(asset)` | Whether the asset is registered |
@@ -308,9 +333,11 @@ Namespace: `BaranKoc.RuntimeScriptableEdit`
 | `runtimeCopy` | The copy your scene reads |
 | `revertSnapshot` | Values used by `Revert()` |
 | `isPermaSaved` | Whether the entry survives Play Mode exit |
+| `IsModified` | Whether the runtime copy differs from the revert point (cached) |
+| `RefreshModified()` | Recomputes `IsModified` after editing the runtime copy from code |
 | `Apply()` | Copies runtime values to the asset, without moving the revert point |
 | `PermaSave()` | Copies runtime values to the asset and updates the revert point |
-| `Revert()` | Restores the snapshot into the runtime copy and applies it |
+| `Revert()` | Restores the snapshot into the runtime copy, and into the asset if Apply changed it |
 | `Cleanup()` | Destroys the copy and snapshot |
 
 ### RuntimeScriptableEditReferenceReplacer
@@ -320,7 +347,9 @@ Namespace: `BaranKoc.RuntimeScriptableEdit`
 | `ReplaceAllReferences()` | Scans all loaded objects and repoints matching fields |
 | `RepatchSingleObject(obj)` | Patches one object — use for runtime-spawned objects |
 | `RestoreAllReferences()` | Puts every patched field back to its original asset |
+| `RestoreReferencesFor(asset)` | Puts back only the fields patched for one asset |
 | `ReplacementCount` | Number of fields patched by the last run |
+| `PatchedReferenceCount` | Number of fields currently pointing at a runtime copy |
 
 ---
 
@@ -331,33 +360,37 @@ Namespace: `BaranKoc.RuntimeScriptableEdit`
 - **Values copied into local fields** cannot be tuned. See section 6.
 - **`Dictionary` and nested serialized-struct fields** are not patched; single fields, arrays
   and `List<T>` are.
-- **Assets loaded by path** (`Resources.Load`, Addressables) are not reached by reference
-  patching. Use **Temporary Apply** to push values onto the real asset for those systems.
-- **The active profile is stored in `EditorPrefs`**, so it is per-user and not shared through
-  source control.
-- **Temporary Apply and Revert write to disk.** A crash mid-session can leave temporary
-  values in an asset.
+- **Assets loaded by path** (`Resources.Load`, Addressables), and references held by other
+  assets on disk, are not reached by reference patching. Use **Apply** to push values onto the
+  real asset for those systems.
+- **The asset list is stored in `UserSettings/`**, so it is per-user and not shared through
+  source control. Use a preset to share a list.
+- **Apply and Revert write to disk.** A crash mid-session can leave temporary values in an
+  asset.
 
 ---
 
 ## 10. Troubleshooting
 
-**The window says "not initialized" in Play Mode.**
-No active profile, or the profile's `Tunable Assets` list is empty. Both are set in Edit
-Mode; leave Play Mode, fix it, and re-enter.
+**The header says "nothing to tune yet" in Play Mode.**
+The list is empty. Add an asset; it goes live immediately, without leaving Play Mode.
+
+**The header shows 0 references patched.**
+Nothing in the loaded scenes holds the asset in a serialized field. If your code reaches it
+by path or through another asset, use **Apply**. If the object was spawned later, press
+**Re-patch**.
 
 **Editing a value does nothing.**
 Almost always the caching mistake in section 6. Check whether the value is read in `Update`
 or copied in `Awake`. If your system loads the asset by path rather than through a
-serialized field, use **Temporary Apply** instead.
+serialized field, use **Apply** instead.
 
 **A newly spawned object ignores the tuning.**
-It was created after patching. Press **Re-patch References**, or call
-`RepatchSingleObject` when you spawn it.
+It was created after patching. Press **Re-patch**, or call `RepatchSingleObject` when you
+spawn it.
 
 **My changes disappeared when I left Play Mode.**
-They were not Perma Saved. Only **Perma Save** survives; **Temporary Apply** is rolled back
-by design.
+They were not Perma Saved. Only **Perma Save** survives; **Apply** is rolled back by design.
 
 **Values in the window look wrong after a crash.**
 An interrupted session can leave temporarily applied values on the asset. Restore the asset
