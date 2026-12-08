@@ -426,7 +426,7 @@ namespace BaranKoc.RuntimeScriptableEdit
         private void DrawPresetsTab()
         {
             EditorGUILayout.LabelField("Presets", sectionStyle);
-            EditorGUILayout.LabelField("A preset is a saved list of assets. Load replaces the current list; Merge adds to it.", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("A preset is a saved list of assets. Load replaces the current list; Merge adds to it; ✕ deletes the preset.",EditorStyles.wordWrappedMiniLabel);
             EditorGUILayout.Space(4);
 
             string[] guids = AssetDatabase.FindAssets("t:" + nameof(RuntimeScriptableEditProfile));
@@ -461,6 +461,16 @@ namespace BaranKoc.RuntimeScriptableEdit
                 {
                     Session.LoadPreset(preset, replace: false);
                     currentTab = Tab.Tune;
+                }
+
+                if (GUILayout.Button(new GUIContent("✕", "Delete this preset asset"), EditorStyles.iconButton, GUILayout.Width(20)))
+                {
+                    // Deleting a preset never touches the assets it lists, or the current list.
+                    if (EditorUtility.DisplayDialog("Runtime Scriptable Edit", $"Delete preset '{preset.name}'?\n\n{path}\n\nThe assets it lists are not affected.", "Delete", "Cancel"))
+                    {
+                        AssetDatabase.DeleteAsset(path);
+                        GUIUtility.ExitGUI();
+                    }
                 }
 
                 EditorGUILayout.EndHorizontal();

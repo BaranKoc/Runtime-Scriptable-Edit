@@ -12,8 +12,11 @@ listing is dropped.
 - Header with version and live status (assets, patched references); per-asset state chips
   (`Queued`, `Live`, `Modified`, `Saved`); `Tune`, `Presets` and `Settings` tabs.
 - Edit Mode shows each asset's inspector in the window too.
-- Presets tab: load, merge, or save the current list as a preset.
+- Presets tab: load, merge, delete, or save the current list as a preset.
 - "Open on Play" setting.
+
+### Removed
+- The demo scene, sample config and demo preset. They existed for the Asset Store listing.
 
 ### Changed
 - Profiles are now optional presets. The asset list and settings live per user in

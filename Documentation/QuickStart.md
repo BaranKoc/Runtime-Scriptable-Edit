@@ -9,13 +9,12 @@ Version 1.1 · Unity 6000.0.68f1 or newer · Editor-only
 1. [What the package does](#1-what-the-package-does)
 2. [Installation](#2-installation)
 3. [Setup, step by step](#3-setup-step-by-step)
-4. [The demo scene](#4-the-demo-scene)
-5. [Apply, Perma Save and Revert](#5-apply-perma-save-and-revert)
-6. [Writing code that supports live tuning](#6-writing-code-that-supports-live-tuning)
-7. [How it works](#7-how-it-works)
-8. [API reference](#8-api-reference)
-9. [Limitations](#9-limitations)
-10. [Troubleshooting](#10-troubleshooting)
+4. [Apply, Perma Save and Revert](#4-apply-perma-save-and-revert)
+5. [Writing code that supports live tuning](#5-writing-code-that-supports-live-tuning)
+6. [How it works](#6-how-it-works)
+7. [API reference](#7-api-reference)
+8. [Limitations](#8-limitations)
+9. [Troubleshooting](#9-troubleshooting)
 
 ---
 
@@ -53,14 +52,13 @@ with `Assets > Import Package > Custom Package…`. It installs to `Assets/Runti
 
 Clone or copy the repository into any folder inside your project's `Assets` folder.
 
-It does **not** need to live in an `Editor` folder. The package ships three assembly
+It does **not** need to live in an `Editor` folder. The package ships two assembly
 definitions and the editor assembly is already restricted to the Editor platform:
 
 | Assembly | Location | Platforms |
 |---|---|---|
 | `BaranKoc.RuntimeScriptableEdit` | `Runtime/` | All |
 | `BaranKoc.RuntimeScriptableEdit.Editor` | `Editor/` | Editor only |
-| `BaranKoc.RuntimeScriptableEdit.Demo` | `Demo/` | All |
 
 Only `RuntimeScriptableEditProfile` (the preset type) lives in the runtime assembly, so
 referencing a preset from your own gameplay code will not break a player build. All behaviour
@@ -68,13 +66,10 @@ is editor-side.
 
 ### Upgrading from 1.0
 
-Import over the old version. On first load, 1.1 copies the assets of your old active profile
+Delete the old `Demo` folder if you still have it (1.1 no longer ships one), then import over
+the old version. On first load, 1.1 copies the assets of your old active profile
 into the window's list and keeps your confirmation choices, so nothing needs redoing. The
 profile asset itself is kept and now appears as a preset.
-
-### Removing the demo
-
-The `Demo` folder is self-contained. Delete it and nothing else stops working.
 
 ---
 
@@ -109,7 +104,8 @@ removed during Play Mode are reverted (unless Perma Saved) and their references 
 **4 — Presets (optional).**
 
 The **Presets** tab lists every preset in the project. **Load** replaces the current list,
-**Merge** adds to it, and **Save current list as preset…** writes a new preset asset. Dropping
+**Merge** adds to it, `✕` deletes the preset asset (the assets it lists are untouched), and
+**Save current list as preset…** writes a new preset asset. Dropping
 a preset into the window merges it; `Runtime Scriptable Edit > Load as Preset` on the asset
 loads it. Presets are ordinary assets, so unlike the list they can be committed and shared.
 
@@ -120,29 +116,7 @@ does) and whether the window opens itself when you press Play.
 
 ---
 
-## 4. The demo scene
-
-`Demo/Scenes/RuntimeScriptableEditDemo.unity`
-
-A capsule patrols left and right and bounces, driven entirely by `DemoMovementConfig`. An
-on-screen readout prints the values being read on the current frame.
-
-Open the scene, open the window, and drag `Demo/Data/DemoMovementConfig.asset` into it — or
-load the shipped `DemoRuntimeScriptableEditProfile` preset from the Presets tab.
-
-Then press Play and drag `Bounce Height` or `Move Speed`. The readout and the capsule change
-together — that pairing is the proof that your scene is reading the runtime copy rather than
-the asset.
-
-`Body Color` is the fastest thing to try: the capsule recolours the instant the swatch
-changes.
-
-The demo moves itself instead of reading input, so it behaves the same whether your project
-uses the legacy Input Manager, the Input System package, or both.
-
----
-
-## 5. Apply, Perma Save and Revert
+## 4. Apply, Perma Save and Revert
 
 Three operations, available per asset and for all assets at once.
 
@@ -176,7 +150,7 @@ runtime copy differs from its revert point, and `Saved` after a Perma Save.
 
 ---
 
-## 6. Writing code that supports live tuning
+## 5. Writing code that supports live tuning
 
 One rule: **read config values at the point of use, not at startup.**
 
@@ -239,7 +213,7 @@ one. Two options:
 
 ---
 
-## 7. How it works
+## 6. How it works
 
 ```
 Entering Play Mode
@@ -265,12 +239,12 @@ rebuild the scene on exit, so fields left pointing at destroyed copies would thr
 next play session.
 
 Patching happens on `EnteredPlayMode`, which fires after the first scene's `Awake` and
-`OnEnable` but before the first `Update`. This is the reason for the rule in section 6:
+`OnEnable` but before the first `Update`. This is the reason for the rule in section 5:
 anything read during `Awake` is read before the swap.
 
 ---
 
-## 8. API reference
+## 7. API reference
 
 Everything except `RuntimeScriptableEditProfile` is in the Editor assembly. Wrap calls from
 your own runtime scripts in `#if UNITY_EDITOR`.
@@ -353,11 +327,11 @@ Namespace: `BaranKoc.RuntimeScriptableEdit`
 
 ---
 
-## 9. Limitations
+## 8. Limitations
 
 - **Editor-only.** There is no runtime tuning in a player build.
 - **Values read during `Awake` or `OnEnable`** of the first scene are read before patching.
-- **Values copied into local fields** cannot be tuned. See section 6.
+- **Values copied into local fields** cannot be tuned. See section 5.
 - **`Dictionary` and nested serialized-struct fields** are not patched; single fields, arrays
   and `List<T>` are.
 - **Assets loaded by path** (`Resources.Load`, Addressables), and references held by other
@@ -370,7 +344,7 @@ Namespace: `BaranKoc.RuntimeScriptableEdit`
 
 ---
 
-## 10. Troubleshooting
+## 9. Troubleshooting
 
 **The header says "nothing to tune yet" in Play Mode.**
 The list is empty. Add an asset; it goes live immediately, without leaving Play Mode.
@@ -381,7 +355,7 @@ by path or through another asset, use **Apply**. If the object was spawned later
 **Re-patch**.
 
 **Editing a value does nothing.**
-Almost always the caching mistake in section 6. Check whether the value is read in `Update`
+Almost always the caching mistake in section 5. Check whether the value is read in `Update`
 or copied in `Awake`. If your system loads the asset by path rather than through a
 serialized field, use **Apply** instead.
 

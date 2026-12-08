@@ -69,8 +69,8 @@ git clone https://github.com/BaranKoc/Runtime-Scriptable-Edit.git Assets/Runtime
 > **Note**
 > It does **not** need to go in an `Editor` folder. The package carries its own assembly
 > definitions, and the editor code is already restricted to the Editor platform. Placing the
-> whole package inside `Assets/Editor/` would force the runtime and demo code into the
-> Editor assembly too, which breaks the demo scene.
+> whole package inside `Assets/Editor/` would force the runtime assembly into the Editor
+> assembly too, so gameplay code referencing a preset would no longer compile in a build.
 
 </details>
 
@@ -128,20 +128,8 @@ Each asset card shows its state: <code>Queued</code> (waiting for Play), <code>L
 A preset is a saved list of assets, handy when you switch between tuning sessions
 (`CombatTuning`, `MovementTuning`). Save the current list from the **Presets** tab, and load
 or merge it later from the same tab, by dropping it into the window, or with
-`Runtime Scriptable Edit > Load as Preset` on the asset. Presets are optional.
-
----
-
-<h2>🎮 Demo scene</h2>
-
-`Demo/Scenes/RuntimeScriptableEditDemo.unity`
-
-A capsule patrols and bounces using nothing but the values in `DemoMovementConfig`. The
-on-screen readout shows the values being read on the current frame, so dragging a slider in
-the window while the scene runs shows the number and the motion changing together.
-
-Open the scene, drag `Demo/Data/DemoMovementConfig` into the window (or load the demo
-preset), press Play, and start tuning.
+`Runtime Scriptable Edit > Load as Preset` on the asset. `✕` in the Presets tab deletes a
+preset without touching the assets it lists. Presets are optional.
 
 ---
 
@@ -185,7 +173,6 @@ Full setup guide, API reference and troubleshooting:
 RuntimeScriptableEdit/
 ├── Runtime/          RuntimeScriptableEditProfile (presets) — the only type your build-time code sees
 ├── Editor/           Session, bootstrap, registry, reference replacer, editor window
-├── Demo/             Sample config, mover, HUD and the demo scene
 └── Documentation/    Setup guide and images
 ```
 
