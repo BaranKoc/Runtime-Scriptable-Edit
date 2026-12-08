@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEditor;
+using UnityEditorInternal;
 using System.Collections.Generic;
 
 namespace BaranKoc.RuntimeScriptableEdit
@@ -26,16 +27,18 @@ namespace BaranKoc.RuntimeScriptableEdit
 
         private readonly Dictionary<ScriptableObject, Editor> cachedEditors = new Dictionary<ScriptableObject, Editor>();
         private readonly Dictionary<ScriptableObject, bool> foldouts = new Dictionary<ScriptableObject, bool>();
-        private int objectPickerId;
+        private ReorderableList assetList;
+        private readonly List<ScriptableObject> assetRows = new List<ScriptableObject>();
+        private int emptyRows;
 
-        private GUIStyle titleStyle;
-        private GUIStyle pillStyle;
-        private GUIStyle chipStyle;
-        private GUIStyle cardStyle;
-        private GUIStyle dropZoneStyle;
-        private GUIStyle typeStyle;
-        private GUIStyle sectionStyle;
-        private GUIStyle foldoutStyle;
+        [System.NonSerialized] private GUIStyle titleStyle;
+        [System.NonSerialized] private GUIStyle pillStyle;
+        [System.NonSerialized] private GUIStyle chipStyle;
+        [System.NonSerialized] private GUIStyle cardStyle;
+        [System.NonSerialized] private GUIStyle dropZoneStyle;
+        [System.NonSerialized] private GUIStyle typeStyle;
+        [System.NonSerialized] private GUIStyle sectionStyle;
+        [System.NonSerialized] private GUIStyle foldoutStyle;
 
         [MenuItem("Tools/RuntimeScriptableEdit/Runtime Scriptable Edit Window")]
         public static void ShowWindow()
@@ -120,7 +123,6 @@ namespace BaranKoc.RuntimeScriptableEdit
 
             EditorGUILayout.EndScrollView();
 
-            HandleObjectPicker();
             HandleDragAndDrop(new Rect(0, 0, position.width, position.height));
         }
 
@@ -180,17 +182,17 @@ namespace BaranKoc.RuntimeScriptableEdit
 
         private void DrawTuneTab()
         {
-            DrawAddRow();
+            GUILayout.Box("Drop ScriptableObjects here", dropZoneStyle, GUILayout.ExpandWidth(true), GUILayout.Height(30));
+            EditorGUILayout.Space(2);
+            DrawAssetList();
 
             IReadOnlyList<ScriptableObject> assets = Session.Assets;
 
             if (assets.Count == 0)
             {
-                EditorGUILayout.Space(8);
                 EditorGUILayout.HelpBox(
-                    "No assets yet.\n\n" +
-                    "Drag ScriptableObjects into this window, use +, or right-click an asset and choose " +
-                    "Runtime Scriptable Edit > Tune Live. Then press Play and edit the values here.\n\n" +
+                    "Add assets with + in the list, by dropping them into this window, or with " +
+                    "Runtime Scriptable Edit > Tune Live on the asset. Then press Play and edit the values here.\n\n" +
                     "Changes are reverted when Play Mode ends unless you Perma Save them.",
                     MessageType.None);
                 return;
@@ -220,19 +222,87 @@ namespace BaranKoc.RuntimeScriptableEdit
             }
         }
 
-        private void DrawAddRow()
+        private void DrawAssetList()
         {
-            EditorGUILayout.BeginHorizontal();
-
-            GUILayout.Box("Drop ScriptableObjects here", dropZoneStyle, GUILayout.ExpandWidth(true), GUILayout.Height(34));
-
-            if (GUILayout.Button(new GUIContent("+", "Pick a ScriptableObject"), GUILayout.Width(34), GUILayout.Height(34)))
+            // The list shows the session's assets plus empty rows added with +. Empty rows live
+            // only in the window, so the session never stores a null placeholder.
+            assetRows.Clear();
+            assetRows.AddRange(Session.Assets);
+            for (int i = 0; i < emptyRows; i++)
             {
-                objectPickerId = GUIUtility.GetControlID(FocusType.Passive) + 100;
-                EditorGUIUtility.ShowObjectPicker<ScriptableObject>(null, false, "", objectPickerId);
+                assetRows.Add(null);
             }
 
-            EditorGUILayout.EndHorizontal();
+            if (assetList == null)
+            {
+                assetList = new ReorderableList(assetRows, typeof(ScriptableObject), true, true, true, true);
+                assetList.elementHeight = EditorGUIUtility.singleLineHeight + 4;
+                assetList.drawHeaderCallback = rect => EditorGUI.LabelField(rect, $"Assets ({Session.Assets.Count})");
+                assetList.drawElementCallback = DrawAssetRow;
+                assetList.onAddCallback = list => emptyRows++;
+                assetList.onRemoveCallback = list => RemoveAssetRow(list.index);
+                assetList.onReorderCallbackWithDetails = (list, from, to) => Session.Move(from, to);
+            }
+
+            assetList.DoLayoutList();
+        }
+
+        private void DrawAssetRow(Rect rect, int index, bool isActive, bool isFocused)
+        {
+            if (index >= assetRows.Count) return;
+
+            rect.y += 2;
+            rect.height = EditorGUIUtility.singleLineHeight;
+
+            ScriptableObject current = assetRows[index];
+            ScriptableObject picked = (ScriptableObject)EditorGUI.ObjectField(rect, current, typeof(ScriptableObject), false);
+            if (picked == current)
+                return;
+
+            bool isEmptyRow = index >= Session.Assets.Count;
+
+            if (picked == null)
+            {
+                // Clearing a filled row takes that asset out of tuning.
+                if (!isEmptyRow)
+                    RemoveAssetRow(index);
+                return;
+            }
+
+            if (!RuntimeScriptableEditSession.CanTune(picked))
+            {
+                ShowNotification(new GUIContent($"{picked.name} cannot be tuned"));
+                return;
+            }
+
+            bool changed = isEmptyRow ? Session.Add(picked) : Session.Replace(current, picked);
+            if (!changed)
+            {
+                ShowNotification(new GUIContent($"{picked.name} is already listed"));
+                return;
+            }
+
+            if (isEmptyRow)
+                emptyRows--;
+        }
+
+        private void RemoveAssetRow(int index)
+        {
+            IReadOnlyList<ScriptableObject> assets = Session.Assets;
+
+            if (index < 0)
+                return;
+
+            if (index >= assets.Count)
+            {
+                emptyRows = Mathf.Max(0, emptyRows - 1);
+                return;
+            }
+
+            if (assets[index] == null)
+                Session.RemoveMissing();
+            else
+                Session.Remove(assets[index]);
         }
 
         private void DrawGlobalActions()
@@ -293,7 +363,7 @@ namespace BaranKoc.RuntimeScriptableEdit
             Rect foldoutRect = GUILayoutUtility.GetRect(nameContent, foldoutStyle, GUILayout.ExpandWidth(false));
             expanded = EditorGUI.Foldout(foldoutRect, expanded, nameContent, true, foldoutStyle);
             foldouts[asset] = expanded;
-            GUILayout.Label(asset.GetType().Name, typeStyle);
+            GUILayout.Label(asset.GetType().Name, typeStyle, GUILayout.ExpandWidth(false));
             GUILayout.FlexibleSpace();
 
             GetChip(entry, out Color chipColor, out string chipText);
@@ -535,23 +605,6 @@ namespace BaranKoc.RuntimeScriptableEdit
 
         #region Input
 
-        private void HandleObjectPicker()
-        {
-            Event evt = Event.current;
-            if (evt.type != EventType.ExecuteCommand || evt.commandName != "ObjectSelectorClosed")
-                return;
-
-            if (EditorGUIUtility.GetObjectPickerControlID() != objectPickerId)
-                return;
-
-            if (EditorGUIUtility.GetObjectPickerObject() is ScriptableObject picked)
-            {
-                AddWithFeedback(picked);
-            }
-
-            evt.Use();
-        }
-
         private void HandleDragAndDrop(Rect dropArea)
         {
             Event evt = Event.current;
@@ -645,7 +698,6 @@ namespace BaranKoc.RuntimeScriptableEdit
             typeStyle.normal.textColor = EditorStyles.centeredGreyMiniLabel.normal.textColor;
 
             sectionStyle = new GUIStyle(EditorStyles.boldLabel);
-
             foldoutStyle = new GUIStyle(EditorStyles.foldout) { fontStyle = FontStyle.Bold };
         }
 

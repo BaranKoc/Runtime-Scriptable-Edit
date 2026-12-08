@@ -6,8 +6,8 @@ Distributed on GitHub only, as a `.unitypackage` on the Releases page. The Asset
 listing is dropped.
 
 ### Added
-- One-window workflow: drag ScriptableObjects into the window, press `+`, or right-click
-  `Runtime Scriptable Edit > Tune Live`. No profile asset is needed.
+- One-window workflow with a reorderable `Assets` list: pick assets with `+`, drag them into
+  the window, or right-click `Runtime Scriptable Edit > Tune Live`. No profile asset is needed.
 - Assets can be added and removed during Play Mode and go live, or are restored, at once.
 - Header with version and live status (assets, patched references); per-asset state chips
   (`Queued`, `Live`, `Modified`, `Saved`); `Tune`, `Presets` and `Settings` tabs.

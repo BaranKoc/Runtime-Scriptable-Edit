@@ -81,16 +81,20 @@ profile asset itself is kept and now appears as a preset.
 
 **2 — Add assets.**
 
-Any of these adds a ScriptableObject asset to the list on the **Tune** tab:
+The **Tune** tab starts with an `Assets` list, like any Unity list field. Any of these adds a
+ScriptableObject asset to it:
 
+- press `+` under the list and pick an asset in the new row;
 - drag one or more assets from the Project window into the window;
-- press `+` next to the drop zone and pick one;
 - right-click assets in the Project window and choose `Runtime Scriptable Edit > Tune Live`.
+
+Picking a different asset in a row swaps it in place, clearing a row or `−` removes it, and
+rows can be dragged to reorder. Below the list, each asset gets a card with its inspector.
 
 There is no interface to implement and no base class to inherit — the package works with the
 config assets you already have. Only assets on disk can be added, because Apply and Perma
-Save write back to them. `✕` on a card, or `Runtime Scriptable Edit > Stop Tuning`, removes
-an asset.
+Save write back to them. `✕` on a card, `−` in the list, or
+`Runtime Scriptable Edit > Stop Tuning` removes an asset.
 
 The list is stored per user in `UserSettings/RuntimeScriptableEdit.asset`, which Unity keeps
 out of source control. Two people on the same project can tune different assets.
@@ -268,6 +272,7 @@ Namespace: `BaranKoc.RuntimeScriptableEdit`
 |---|---|
 | `Assets` | The listed assets |
 | `Add(asset)` / `Remove(asset)` | Edit the list; during Play Mode the change goes live at once |
+| `Replace(old, new)` / `Move(from, to)` | Swap an asset in place / reorder the list |
 | `Contains(asset)` | Whether an asset is listed |
 | `Clear()` / `RemoveMissing()` | Empty the list / drop deleted assets |
 | `LoadPreset(preset, replace)` | Copy a preset's assets into the list |

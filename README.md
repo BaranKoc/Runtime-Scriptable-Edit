@@ -85,7 +85,7 @@ git clone https://github.com/BaranKoc/Runtime-Scriptable-Edit.git Assets/Runtime
   </tr>
   <tr>
     <td align="center"><strong>2</strong></td>
-    <td><strong>Add the assets you want to tune.</strong><br>Drag ScriptableObjects into the window, press <code>+</code>, or right-click them in the Project window and choose <code>Runtime Scriptable Edit &gt; Tune Live</code>.</td>
+    <td><strong>Add the assets you want to tune.</strong><br>Press <code>+</code> in the <code>Assets</code> list and pick one, drag ScriptableObjects into the window, or right-click them in the Project window and choose <code>Runtime Scriptable Edit &gt; Tune Live</code>.</td>
   </tr>
   <tr>
     <td align="center"><strong>3</strong></td>

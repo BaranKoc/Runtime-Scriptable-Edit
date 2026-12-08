@@ -81,6 +81,46 @@ namespace BaranKoc.RuntimeScriptableEdit
             return true;
         }
 
+        /// <summary>
+        /// Swaps one listed asset for another in the same position. During Play Mode the old
+        /// asset is taken out of live tuning and the new one goes live.
+        /// </summary>
+        public bool Replace(ScriptableObject oldAsset, ScriptableObject newAsset)
+        {
+            int index = assets.IndexOf(oldAsset);
+            if (index < 0 || !CanTune(newAsset) || assets.Contains(newAsset))
+                return false;
+
+            if (Application.isPlaying)
+            {
+                RuntimeScriptableEditReferenceReplacer.RestoreReferencesFor(oldAsset);
+                RuntimeScriptableEditRegistry.RemoveEntry(oldAsset);
+            }
+
+            assets[index] = newAsset;
+            Persist();
+
+            if (Application.isPlaying)
+            {
+                RuntimeScriptableEditRegistry.AddEntry(newAsset);
+                RuntimeScriptableEditReferenceReplacer.ReplaceAllReferences();
+            }
+
+            return true;
+        }
+
+        /// <summary>Changes an asset's position in the list. Order is display only.</summary>
+        public void Move(int fromIndex, int toIndex)
+        {
+            if (fromIndex < 0 || fromIndex >= assets.Count || toIndex < 0 || toIndex >= assets.Count || fromIndex == toIndex)
+                return;
+
+            ScriptableObject asset = assets[fromIndex];
+            assets.RemoveAt(fromIndex);
+            assets.Insert(toIndex, asset);
+            Persist();
+        }
+
         /// <summary>Drops rows whose asset was deleted.</summary>
         public void RemoveMissing()
         {
