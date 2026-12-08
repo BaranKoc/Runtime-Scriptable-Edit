@@ -16,14 +16,16 @@ listing is dropped.
 - "Open on Play" setting.
 
 ### Removed
-- The demo scene, sample config and demo preset. They existed for the Asset Store listing.
+- The demo scene, sample config and demo preset from the package. They existed for the
+  Asset Store listing; the README animation now shows the demo instead.
 
 ### Changed
 - Profiles are now optional presets. The asset list and settings live per user in
   `UserSettings/RuntimeScriptableEdit.asset` instead of `EditorPrefs`; 1.0 settings migrate
   automatically.
-- "Temporary Apply" is labelled "Apply". By default only Perma Save asks for confirmation.
-- Revert, which also runs on Play Mode exit, writes to disk only when Apply had changed the
+- Buttons renamed: "Temporary Apply" is now "Test" and "Perma Save" is now "Save". By default
+  only Save asks for confirmation. The API keeps `Apply()` and `PermaSave()`.
+- Revert, which also runs on Play Mode exit, writes to disk only when Test had changed the
   asset, so tuned assets are no longer re-saved (and checked out) after every play session.
 - Writes save only the affected asset instead of every dirty asset in the project.
 - `RuntimeScriptableEditBootstrap.GetActiveProfile` / `SetActiveProfile` are obsolete.

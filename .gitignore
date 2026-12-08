@@ -54,8 +54,7 @@ ExportedObj/
 
 # Unity3D generated meta files
 # Only the .meta files of generated debug symbols belong here. Asset .meta files MUST be
-# committed: they hold the GUIDs the demo scene uses to resolve its scripts and config
-# assets. Ignoring them hands every person who clones this repo a broken demo scene.
+# committed: they hold the GUIDs that scenes and presets use to resolve scripts and assets.
 *.pidb.meta
 *.pdb.meta
 *.mdb.meta
@@ -79,3 +78,7 @@ crashlytics-build.properties
 # Temporary auto-generated Android Assets
 /[Aa]ssets/[Ss]treamingAssets/aa.meta
 /[Aa]ssets/[Ss]treamingAssets/aa/*
+
+# Local demo scene, used only to record the README animation. Not part of the package.
+/Demo/
+/Demo.meta

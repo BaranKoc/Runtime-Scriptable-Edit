@@ -193,7 +193,7 @@ namespace BaranKoc.RuntimeScriptableEdit
                 EditorGUILayout.HelpBox(
                     "Add assets with + in the list, by dropping them into this window, or with " +
                     "Runtime Scriptable Edit > Tune Live on the asset. Then press Play and edit the values here.\n\n" +
-                    "Changes are reverted when Play Mode ends unless you Perma Save them.",
+                    "Changes are reverted when Play Mode ends unless you Save them.",
                     MessageType.None);
                 return;
             }
@@ -309,15 +309,15 @@ namespace BaranKoc.RuntimeScriptableEdit
         {
             EditorGUILayout.BeginHorizontal();
 
-            if (TintedButton("Apply All", ApplyTint, "Write all runtime values to the assets until Play Mode ends"))
+            if (TintedButton("Test All", ApplyTint, "Write all runtime values to the assets for testing; rolled back when Play Mode ends"))
             {
-                if (Confirm(Session.confirmOnApply, "Temporary apply all runtime changes?"))
+                if (Confirm(Session.confirmOnApply, "Test all runtime values on the assets? They are rolled back when Play Mode ends."))
                     RuntimeScriptableEditRegistry.ApplyAll();
             }
 
             if (TintedButton("Save All", SaveTint, "Write all runtime values to the assets and keep them"))
             {
-                if (Confirm(Session.confirmOnPermaSave, "Perma save all changes and update revert points?"))
+                if (Confirm(Session.confirmOnPermaSave, "Save all changes to the assets and keep them?"))
                     RuntimeScriptableEditRegistry.PermaSaveAll();
             }
 
@@ -436,21 +436,21 @@ namespace BaranKoc.RuntimeScriptableEdit
         {
             EditorGUILayout.BeginHorizontal();
 
-            if (TintedButton("Apply", ApplyTint, "Write the runtime values to the asset until Play Mode ends", 20))
+            if (TintedButton("Test", ApplyTint, "Write the runtime values to the asset for testing; rolled back when Play Mode ends", 20))
             {
-                if (Confirm(Session.confirmOnApply, "Temporary apply runtime changes?"))
+                if (Confirm(Session.confirmOnApply, "Test the runtime values on the asset? They are rolled back when Play Mode ends."))
                     entry.Apply();
             }
 
-            if (TintedButton("Perma Save", SaveTint, "Write the runtime values to the asset and keep them", 20))
+            if (TintedButton("Save", SaveTint, "Write the runtime values to the asset and keep them", 20))
             {
-                if (Confirm(Session.confirmOnPermaSave, "Perma save changes and update revert point?"))
+                if (Confirm(Session.confirmOnPermaSave, "Save the changes to the asset and keep them?"))
                     entry.PermaSave();
             }
 
             using (new EditorGUI.DisabledScope(!entry.IsModified))
             {
-                if (TintedButton("Revert", RevertTint, "Restore the values from the last Perma Save, or from when Play began", 20))
+                if (TintedButton("Revert", RevertTint, "Restore the values from the last Save, or from when Play began", 20))
                 {
                     if (Confirm(Session.confirmOnRevert, "Revert to snapshot?"))
                         entry.Revert();
@@ -570,8 +570,8 @@ namespace BaranKoc.RuntimeScriptableEdit
             EditorGUILayout.LabelField("Confirmations", sectionStyle);
 
             EditorGUI.BeginChangeCheck();
-            Session.confirmOnApply = EditorGUILayout.Toggle("Confirm Apply", Session.confirmOnApply);
-            Session.confirmOnPermaSave = EditorGUILayout.Toggle("Confirm Perma Save", Session.confirmOnPermaSave);
+            Session.confirmOnApply = EditorGUILayout.Toggle("Confirm Test", Session.confirmOnApply);
+            Session.confirmOnPermaSave = EditorGUILayout.Toggle("Confirm Save", Session.confirmOnPermaSave);
             Session.confirmOnRevert = EditorGUILayout.Toggle("Confirm Revert", Session.confirmOnRevert);
 
             EditorGUILayout.Space(8);

@@ -9,7 +9,7 @@ Version 1.1 · Unity 6000.0.68f1 or newer · Editor-only
 1. [What the package does](#1-what-the-package-does)
 2. [Installation](#2-installation)
 3. [Setup, step by step](#3-setup-step-by-step)
-4. [Apply, Perma Save and Revert](#4-apply-perma-save-and-revert)
+4. [Test, Save and Revert](#4-test-save-and-revert)
 5. [Writing code that supports live tuning](#5-writing-code-that-supports-live-tuning)
 6. [How it works](#6-how-it-works)
 7. [API reference](#7-api-reference)
@@ -34,7 +34,7 @@ Runtime Scriptable Edit removes that choice:
 - It then rewrites the references held by your scene objects to point at the runtime copy, so
   your game reads the copy rather than the asset.
 - You edit the copy in the same window while the game runs.
-- On exit, anything not explicitly **Perma Saved** is rolled back.
+- On exit, anything not explicitly **Saved** is rolled back.
 
 Your original assets are never modified unless you ask for it.
 
@@ -92,7 +92,7 @@ Picking a different asset in a row swaps it in place, clearing a row or `−` re
 rows can be dragged to reorder. Below the list, each asset gets a card with its inspector.
 
 There is no interface to implement and no base class to inherit — the package works with the
-config assets you already have. Only assets on disk can be added, because Apply and Perma
+config assets you already have. Only assets on disk can be added, because Test and
 Save write back to them. `✕` on a card, `−` in the list, or
 `Runtime Scriptable Edit > Stop Tuning` removes an asset.
 
@@ -103,7 +103,7 @@ out of source control. Two people on the same project can tune different assets.
 
 Each card's inspector switches from the asset itself to its runtime copy, and the header shows
 how many references were patched. Assets added during Play Mode go live immediately. Assets
-removed during Play Mode are reverted (unless Perma Saved) and their references restored.
+removed during Play Mode are reverted (unless Saved) and their references restored.
 
 **4 — Presets (optional).**
 
@@ -115,40 +115,40 @@ loads it. Presets are ordinary assets, so unlike the list they can be committed 
 
 **5 — Settings (optional).**
 
-The **Settings** tab controls which actions ask for confirmation (by default only Perma Save
+The **Settings** tab controls which actions ask for confirmation (by default only Save
 does) and whether the window opens itself when you press Play.
 
 ---
 
-## 4. Apply, Perma Save and Revert
+## 4. Test, Save and Revert
 
 Three operations, available per asset and for all assets at once.
 
 | Operation | Writes to the asset on disk | Survives leaving Play Mode | Moves the revert point |
 |---|---|---|---|
-| **Apply** | Yes | **No** — rolled back on exit | No |
-| **Perma Save** | Yes | **Yes** | Yes |
-| **Revert** | Only if Apply changed it | n/a | No — restores it |
+| **Test** | Yes | **No** — rolled back on exit | No |
+| **Save** | Yes | **Yes** | Yes |
+| **Revert** | Only if Test changed it | n/a | No — restores it |
 
-**Apply** is a temporary apply. It exists for systems that read the asset directly rather
+**Test** is a temporary write. It exists for systems that read the asset directly rather
 than through a patched reference — an asset loaded through `Resources.Load` or Addressables,
 for example. Pushing the values onto the real asset makes those systems see them too, and the
 change is still undone on exit.
 
-**Perma Save** is the one that keeps your work. It writes the runtime values to the asset
+**Save** is the one that keeps your work. It writes the runtime values to the asset
 *and* updates the snapshot, so exiting Play Mode has nothing to roll back.
 
-**Revert** restores the values captured at the last Perma Save, or at the moment Play Mode
-started if you have not Perma Saved. It writes to disk only when Apply had put temporary
+**Revert** restores the values captured at the last Save, or at the moment Play Mode
+started if you have not Saved. It writes to disk only when Test had put temporary
 values on the asset, so an asset you merely tuned in memory is never re-saved.
 
-**On exiting Play Mode**, every entry that has not been Perma Saved is reverted
-automatically. Perma Saved entries keep their values.
+**On exiting Play Mode**, every entry that has not been Saved is reverted
+automatically. Saved entries keep their values.
 
 Each card shows the entry's state: `Queued` in Edit Mode, then `Live`, `Modified` while the
-runtime copy differs from its revert point, and `Saved` after a Perma Save.
+runtime copy differs from its revert point, and `Saved` after a Save.
 
-> Because Apply and Revert both write to the asset on disk, a crash or a forced quit during
+> Because Test and Revert both write to the asset on disk, a crash or a forced quit during
 > Play Mode can leave an asset holding temporary values. If you are tuning something you
 > cannot afford to lose, commit it to source control first.
 
@@ -233,7 +233,7 @@ Entering Play Mode
 Leaving Play Mode
    │
    ├─ ReferenceReplacer puts every patched field back to the original asset
-   ├─ Registry reverts every entry that was not Perma Saved
+   ├─ Registry reverts every entry that was not Saved
    └─ Registry destroys the runtime copies and snapshots
 ```
 
@@ -301,7 +301,7 @@ Namespace: `BaranKoc.RuntimeScriptableEdit`
 | `GetRuntimeCopy(asset)` | Runtime copy for an original asset, or `null` |
 | `IsOriginalAsset(asset)` | Whether the asset is registered |
 | `ApplyAll()` / `PermaSaveAll()` / `RevertAll()` | Bulk operations |
-| `RevertTemporaryChanges()` | Reverts every entry not Perma Saved |
+| `RevertTemporaryChanges()` | Reverts every entry not Saved |
 | `Clear()` | Destroys all copies and empties the registry |
 
 ### RuntimeScriptableEditRegistry.ScriptableEditEntry
@@ -316,7 +316,7 @@ Namespace: `BaranKoc.RuntimeScriptableEdit`
 | `RefreshModified()` | Recomputes `IsModified` after editing the runtime copy from code |
 | `Apply()` | Copies runtime values to the asset, without moving the revert point |
 | `PermaSave()` | Copies runtime values to the asset and updates the revert point |
-| `Revert()` | Restores the snapshot into the runtime copy, and into the asset if Apply changed it |
+| `Revert()` | Restores the snapshot into the runtime copy, and into the asset if Test changed it |
 | `Cleanup()` | Destroys the copy and snapshot |
 
 ### RuntimeScriptableEditReferenceReplacer
@@ -340,11 +340,11 @@ Namespace: `BaranKoc.RuntimeScriptableEdit`
 - **`Dictionary` and nested serialized-struct fields** are not patched; single fields, arrays
   and `List<T>` are.
 - **Assets loaded by path** (`Resources.Load`, Addressables), and references held by other
-  assets on disk, are not reached by reference patching. Use **Apply** to push values onto the
+  assets on disk, are not reached by reference patching. Use **Test** to push values onto the
   real asset for those systems.
 - **The asset list is stored in `UserSettings/`**, so it is per-user and not shared through
   source control. Use a preset to share a list.
-- **Apply and Revert write to disk.** A crash mid-session can leave temporary values in an
+- **Test and Revert write to disk.** A crash mid-session can leave temporary values in an
   asset.
 
 ---
@@ -356,20 +356,20 @@ The list is empty. Add an asset; it goes live immediately, without leaving Play 
 
 **The header shows 0 references patched.**
 Nothing in the loaded scenes holds the asset in a serialized field. If your code reaches it
-by path or through another asset, use **Apply**. If the object was spawned later, press
+by path or through another asset, use **Test**. If the object was spawned later, press
 **Re-patch**.
 
 **Editing a value does nothing.**
 Almost always the caching mistake in section 5. Check whether the value is read in `Update`
 or copied in `Awake`. If your system loads the asset by path rather than through a
-serialized field, use **Apply** instead.
+serialized field, use **Test** instead.
 
 **A newly spawned object ignores the tuning.**
 It was created after patching. Press **Re-patch**, or call `RepatchSingleObject` when you
 spawn it.
 
 **My changes disappeared when I left Play Mode.**
-They were not Perma Saved. Only **Perma Save** survives; **Apply** is rolled back by design.
+They were not Saved. Only **Save** survives; **Test** is rolled back by design.
 
 **Values in the window look wrong after a crash.**
 An interrupted session can leave temporarily applied values on the asset. Restore the asset

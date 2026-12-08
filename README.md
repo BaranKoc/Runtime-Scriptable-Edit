@@ -17,15 +17,11 @@ Unity throws away ScriptableObject edits made during Play Mode the moment you le
 the usual tuning loop is: play, guess, stop, edit, play again.
 
 Runtime Scriptable Edit replaces that loop. Drop an asset into one window, press Play, and
-edit a disposable copy of it live. When you are happy, **Perma Save** writes the values back
+edit a disposable copy of it live. When you are happy, **Save** writes the values back
 to the real asset. Everything else is thrown away when you stop.
 
 <p align="center">
-  <img alt="The Runtime Scriptable Edit window in Play Mode" src="Documentation/Images/window.png" width="551">
-</p>
-
-<p align="center">
-  <strong>Editor-only.</strong> Nothing in this package is compiled into a build.
+  <img alt="Tuning the demo live: values change in the window and the scene responds at once" src="Documentation/Images/demo.gif" width="900">
 </p>
 
 ---
@@ -89,47 +85,9 @@ git clone https://github.com/BaranKoc/Runtime-Scriptable-Edit.git Assets/Runtime
   </tr>
   <tr>
     <td align="center"><strong>3</strong></td>
-    <td><strong>Press Play and tune.</strong><br>Each asset gets an inspector in the window. Edits apply on the next frame. Press <strong>Perma Save</strong> to keep them.</td>
+    <td><strong>Press Play and tune.</strong><br>Each asset gets an inspector in the window. Edits apply on the next frame. Press <strong>Save</strong> to keep them.</td>
   </tr>
 </table>
-
-You can add and remove assets at any time, including during Play Mode. The list is stored
-per user in `UserSettings/`, so it never ends up in source control.
-
-<h3>What the three buttons do</h3>
-
-<table>
-  <tr>
-    <th align="left">Button</th>
-    <th align="left">Effect</th>
-  </tr>
-  <tr>
-    <td><strong>Apply</strong></td>
-    <td>Writes to the real asset now, but it is rolled back when Play Mode ends</td>
-  </tr>
-  <tr>
-    <td><strong>Perma Save</strong></td>
-    <td>Writes to the real asset and keeps it after Play Mode ends</td>
-  </tr>
-  <tr>
-    <td><strong>Revert</strong></td>
-    <td>Restores the values from the last Perma Save, or from when Play Mode began</td>
-  </tr>
-</table>
-
-Each asset card shows its state: <code>Queued</code> (waiting for Play), <code>Live</code>,
-<code>Modified</code> (differs from its revert point) or <code>Saved</code>.
-
-> **Warning**
-> Anything you have not **Perma Saved** is reverted automatically on exiting Play Mode.
-
-<h3>Presets</h3>
-
-A preset is a saved list of assets, handy when you switch between tuning sessions
-(`CombatTuning`, `MovementTuning`). Save the current list from the **Presets** tab, and load
-or merge it later from the same tab, by dropping it into the window, or with
-`Runtime Scriptable Edit > Load as Preset` on the asset. `✕` in the Presets tab deletes a
-preset without touching the assets it lists. Presets are optional.
 
 ---
 
@@ -153,7 +111,7 @@ void Awake()
 
 The package swaps your component's *reference* to point at a runtime copy. A value already
 copied out of the asset is beyond its reach. Assets reached only through another asset or
-loaded by path (`Resources.Load`, Addressables) are not repointed either; press **Apply** to
+loaded by path (`Resources.Load`, Addressables) are not repointed either; press **Test** to
 push the values onto the real asset for those.
 
 ---

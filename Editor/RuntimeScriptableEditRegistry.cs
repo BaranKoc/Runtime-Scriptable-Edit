@@ -87,7 +87,7 @@ namespace BaranKoc.RuntimeScriptableEdit
             {
                 if (runtimeCopy == null || originalAsset == null)
                 {
-                    Debug.LogWarning("Cannot apply: missing runtime or asset reference");
+                    Debug.LogWarning("Cannot test: missing runtime or asset reference");
                     return;
                 }
 
@@ -98,7 +98,7 @@ namespace BaranKoc.RuntimeScriptableEdit
                 string originalName = originalAsset.name;
                 HideFlags originalHideFlags = originalAsset.hideFlags;
 
-                Undo.RecordObject(originalAsset, "Apply Runtime Changes");
+                Undo.RecordObject(originalAsset, "Test Runtime Changes");
                 EditorUtility.CopySerialized(runtimeCopy, originalAsset);
                 originalAsset.name = originalName;
                 originalAsset.hideFlags = originalHideFlags;
@@ -113,7 +113,7 @@ namespace BaranKoc.RuntimeScriptableEdit
             {
                 if (runtimeCopy == null || originalAsset == null || revertSnapshot == null)
                 {
-                    Debug.LogWarning("Cannot perma save: missing references");
+                    Debug.LogWarning("Cannot save: missing references");
                     return;
                 }
 
@@ -121,7 +121,7 @@ namespace BaranKoc.RuntimeScriptableEdit
                 string originalName = originalAsset.name;
                 HideFlags originalHideFlags = originalAsset.hideFlags;
 
-                Undo.RecordObject(originalAsset, "Perma Save Runtime Changes");
+                Undo.RecordObject(originalAsset, "Save Runtime Changes");
                 EditorUtility.CopySerialized(runtimeCopy, originalAsset);
                 originalAsset.name = originalName;
                 originalAsset.hideFlags = originalHideFlags;
